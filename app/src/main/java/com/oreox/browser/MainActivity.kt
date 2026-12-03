@@ -99,8 +99,12 @@ class MainActivity : AppCompatActivity() {
     private var lastBridgeReportAt = 0L
     private var isImeVisible = false
     private var webTouchStartY = 0f
+    private var webTouchStartX = 0f
+    private var webTouchLastY = 0f
     private var webTouchStartAt = 0L
     private var webTouchMoved = false
+    private var webScrollAccum = 0f
+    private var isWebInputFocused = false
     private lateinit var defaultUserAgent: String
 
     private data class PendingDownload(
@@ -223,7 +227,15 @@ class MainActivity : AppCompatActivity() {
             val imeVisible = ime.bottom > 0
             if (imeVisible != isImeVisible) {
                 isImeVisible = imeVisible
-                if (imeVisible) showBottomBar()
+                if (imeVisible) {
+                    // When someone is typing into the page (Flow, chat boxes,
+                    // search fields) the toolbar would cover the send button, so
+                    // it stays away until the keyboard closes.
+                    if (isEditingAddress) showBottomBar()
+                    else hideBottomBar()
+                } else if (!isWebInputFocused) {
+                    showBottomBar()
+                }
             }
             binding.downloadsTopBar.setPadding(
                 dp(20),
@@ -545,6 +557,19 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+
+                    @JavascriptInterface
+                    fun onEditableFocus(focused: Boolean) {
+                        runOnUiThread {
+                            if (this@apply != currentTab()?.webView) return@runOnUiThread
+                            isWebInputFocused = focused
+                            if (focused) {
+                                hideBottomBar()
+                            } else if (!isImeVisible && !isEditingAddress) {
+                                showBottomBar()
+                            }
+                        }
+                    }
                 },
                 "OreoXScroll"
             )
@@ -552,13 +577,37 @@ class MainActivity : AppCompatActivity() {
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        webTouchStartX = event.rawX
                         webTouchStartY = event.rawY
+                        webTouchLastY = event.rawY
                         webTouchStartAt = SystemClock.uptimeMillis()
                         webTouchMoved = false
+                        webScrollAccum = 0f
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        if (Math.abs(event.rawY - webTouchStartY) > dp(8)) {
+                        val dx = event.rawX - webTouchStartX
+                        val dy = event.rawY - webTouchStartY
+                        if (Math.abs(dy) > dp(8) || Math.abs(dx) > dp(8)) {
                             webTouchMoved = true
+                        }
+                        val step = webTouchLastY - event.rawY // + means scrolling down
+                        webTouchLastY = event.rawY
+                        if (event.pointerCount == 1 &&
+                            Math.abs(dy) > Math.abs(dx) * 1.2f &&
+                            !isEditingAddress && !isTabSwitcherOpen &&
+                            !isSettingsOpen && !isDownloadsOpen && !isImeVisible
+                        ) {
+                            if (step > 0) {
+                                webScrollAccum = (webScrollAccum + step).coerceAtLeast(0f)
+                                if (!isBottomBarHidden && webScrollAccum > dp(30)) {
+                                    hideBottomBar()
+                                }
+                            } else if (step < 0) {
+                                webScrollAccum = 0f
+                                if (isBottomBarHidden && !isWebInputFocused) {
+                                    showBottomBar()
+                                }
+                            }
                         }
                     }
                     MotionEvent.ACTION_UP -> {
@@ -566,7 +615,8 @@ class MainActivity : AppCompatActivity() {
                         val quickTap = SystemClock.uptimeMillis() - webTouchStartAt < 280L
                         if (isBottomBarHidden && !webTouchMoved && quickTap &&
                             !isEditingAddress && !isTabSwitcherOpen &&
-                            !isSettingsOpen && !isDownloadsOpen
+                            !isSettingsOpen && !isDownloadsOpen &&
+                            !isWebInputFocused
                         ) {
                             showBottomBar()
                         }
@@ -663,6 +713,7 @@ class MainActivity : AppCompatActivity() {
                     if (tab == currentTab()) {
                         lastPageScrollY = 0
                         lastBridgeReportAt = 0L
+                        isWebInputFocused = false
                         updateAddressPillDisplay()
                         updateNavButtonsState()
                     }
@@ -742,6 +793,7 @@ class MainActivity : AppCompatActivity() {
         val tab = tabs[index]
         lastPageScrollY = 0
         lastBridgeReportAt = 0L
+        isWebInputFocused = false
         binding.webViewContainer.removeAllViews()
         binding.webViewContainer.addView(tab.webView)
 
@@ -857,7 +909,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun blurWebInput() {
+        isWebInputFocused = false
+        val webView = currentTab()?.webView ?: return
+        webView.evaluateJavascript(
+            "(function(){var e=document.activeElement;" +
+                "if(e&&e.blur){e.blur();}return true;})()",
+            null
+        )
+    }
+
     private fun enterAddressEditMode() {
+        blurWebInput()
         isEditingAddress = true
         showBottomBar(animate = false)
         binding.addressPillGlass.setBackgroundResource(R.drawable.bg_ios_address_focus)
@@ -1029,6 +1092,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openTabSwitcher() {
         if (isEditingAddress) exitAddressEditMode()
+        blurWebInput()
         isTabSwitcherOpen = true
         showBottomBar(animate = false)
         populateTabSwitcherGrid()
@@ -1220,6 +1284,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSettings(scrollToPrivacy: Boolean = false) {
+        blurWebInput()
         isSettingsOpen = true
         showBottomBar(animate = false)
         updateSettingsUi()
@@ -1452,7 +1517,7 @@ class MainActivity : AppCompatActivity() {
     private fun versionName(): String {
         return runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.3.3" }
+        }.getOrNull().orEmpty().ifBlank { "1.3.4" }
     }
 
     private fun selectableItemBackground(): Drawable? {
@@ -1478,6 +1543,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleWebViewScroll(scrollY: Int, oldScrollY: Int, atBottom: Boolean) {
         if (isEditingAddress || isTabSwitcherOpen || isSettingsOpen || isDownloadsOpen) return
         if (isImeVisible) return
+        if (isWebInputFocused) return
         val tab = currentTab() ?: return
         if (tab.currentUrl.isBlank()) return
 
@@ -1532,6 +1598,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showBottomBar(animate: Boolean = true) {
+        if (isWebInputFocused && !isEditingAddress) return
         if (!isBottomBarHidden && binding.floatingBottomBar.translationY == 0f) return
         isBottomBarHidden = false
         scrollDirectionAccum = 0
@@ -1970,6 +2037,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openDownloads() {
+        blurWebInput()
         isDownloadsOpen = true
         showBottomBar(animate = false)
         binding.downloadsOverlay.bringToFront()
@@ -2538,6 +2606,34 @@ class MainActivity : AppCompatActivity() {
               window.addEventListener('resize', report, { passive: true });
               window.addEventListener('pageshow', report, { passive: true });
               report();
+
+              function editableTarget(t) {
+                if (!t || !t.tagName) return false;
+                var tag = t.tagName.toLowerCase();
+                return tag === 'input' || tag === 'textarea' || tag === 'select' ||
+                  t.isContentEditable === true;
+              }
+              document.addEventListener('focusin', function(e) {
+                if (editableTarget(e.target) && window.OreoXScroll) {
+                  window.OreoXScroll.onEditableFocus(true);
+                }
+              }, true);
+              document.addEventListener('focusout', function() {
+                setTimeout(function() {
+                  if (window.OreoXScroll) {
+                    window.OreoXScroll.onEditableFocus(
+                      editableTarget(document.activeElement)
+                    );
+                  }
+                }, 120);
+              }, true);
+              window.addEventListener('pageshow', function() {
+                if (window.OreoXScroll) {
+                  window.OreoXScroll.onEditableFocus(
+                    editableTarget(document.activeElement)
+                  );
+                }
+              }, { passive: true });
             })();
         """
 
