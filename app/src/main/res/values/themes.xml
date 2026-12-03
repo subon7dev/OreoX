@@ -5,6 +5,7 @@
         <item name="colorSurface">@color/oreo_surface</item>
         <item name="android:colorBackground">@color/oreo_bg</item>
         <item name="android:statusBarColor">@color/oreo_bg</item>
-        <item name="android:navigationBarColor">@color/oreo_surface</item>
+        <item name="android:navigationBarColor">@color/oreo_bg</item>
+        <item name="android:windowBackground">@color/oreo_bg</item>
     </style>
 </resources>

@@ -6,38 +6,64 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.VpnService
-import android.os.Build
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
-import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.PopupMenu
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.oreox.browser.databinding.ActivityMainBinding
 import java.net.URLEncoder
+import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
+    data class FavoriteItem(
+        val label: String,
+        val icon: Icons.Name,
+        val url: String
+    )
+
+    data class BrowserTab(
+        val id: String = UUID.randomUUID().toString(),
+        val webView: WebView,
+        var currentUrl: String = "",
+        var title: String = "Start Page"
+    )
+
     private lateinit var binding: ActivityMainBinding
-    private val tabs = mutableListOf<WebView>()
+    private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = 0
-    private var blockedCount = 0
-    private var adBlockEnabled = true
-    private var desktopMode = false
+    private var isEditingAddress = false
+    private var isTabSwitcherOpen = false
+
+    private val favorites = listOf(
+        FavoriteItem("Aurora", Icons.Name.AURORA, "https://www.google.com/?safe=off"),
+        FavoriteItem("Notes", Icons.Name.NOTES, "https://keep.google.com"),
+        FavoriteItem("Maps", Icons.Name.MAPS, "https://maps.google.com"),
+        FavoriteItem("Music", Icons.Name.MUSIC, "https://music.youtube.com"),
+        FavoriteItem("Games", Icons.Name.GAMES, "https://www.crazygames.com"),
+        FavoriteItem("Mail", Icons.Name.MAIL, "https://mail.google.com"),
+        FavoriteItem("Video", Icons.Name.VIDEO, "https://www.youtube.com"),
+        FavoriteItem("Shop", Icons.Name.SHOP, "https://www.amazon.com")
+    )
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -46,81 +72,176 @@ class MainActivity : AppCompatActivity() {
             startVpnService()
         } else {
             Toast.makeText(this, "VPN permission denied", Toast.LENGTH_SHORT).show()
-            updateVpnButtonColor()
+            updateStatusSummaries()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BlockingPreferences.init(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        configureGlassSurfaces()
+        populateFavoritesGrid()
         setupControls()
         setupBackHandler()
 
-        val initialUrl = intent?.dataString ?: HOME_URL
+        val initialUrl = intent?.dataString ?: ""
         createNewTab(initialUrl)
+        updateStatusSummaries()
+    }
+
+    private fun configureGlassSurfaces() {
+        binding.btnBackGlass.isPill = true
+        binding.btnForwardGlass.isPill = true
+        binding.addressPillGlass.isPill = true
+        binding.btnTabsGlass.isPill = true
+        binding.btnNewTabGlass.isPill = true
+        binding.btnDoneTabsGlass.isPill = true
+
+        binding.cardPrivacyReport.cornerRadiusDp = 26f
+        binding.cardVpnShield.cornerRadiusDp = 26f
+        binding.suggestionsPanel.cornerRadiusDp = 26f
+    }
+
+    private fun populateFavoritesGrid() {
+        val density = resources.displayMetrics.density
+        binding.favoritesGrid.removeAllViews()
+
+        for (fav in favorites) {
+            val itemContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(0, (8 * density).toInt(), 0, (12 * density).toInt())
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                }
+            }
+
+            val tile = GlassSurfaceView(this).apply {
+                cornerRadiusDp = 18f
+                layoutParams = LinearLayout.LayoutParams(
+                    (64 * density).toInt(),
+                    (64 * density).toInt()
+                )
+            }
+
+            val iconView = ImageView(this).apply {
+                val pad = (18 * density).toInt()
+                setPadding(pad, pad, pad, pad)
+                Icons.apply(this, fav.icon, ThemeTokens.TEXT_PRIMARY)
+            }
+            tile.addView(iconView)
+
+            val label = TextView(this).apply {
+                text = fav.label
+                textSize = 12f
+                setTextColor(ThemeTokens.TEXT_SECONDARY)
+                gravity = Gravity.CENTER
+                setPadding(0, (6 * density).toInt(), 0, 0)
+            }
+
+            itemContainer.addView(tile)
+            itemContainer.addView(label)
+
+            tile.setOnClickListener {
+                navigateCurrentTab(fav.url, isForwardNav = true)
+            }
+
+            binding.favoritesGrid.addView(itemContainer)
+        }
     }
 
     private fun setupControls() {
-        binding.etUrl.setOnEditorActionListener { _, actionId, event ->
+        binding.cardPrivacyReport.setOnClickListener { openPrivacySettings() }
+        binding.btnShieldQuick.setOnClickListener { openPrivacySettings() }
+        binding.cardVpnShield.setOnClickListener { openVpnSheet() }
+
+        binding.btnBackGlass.setOnClickListener {
+            val tab = currentTab() ?: return@setOnClickListener
+            if (tab.webView.canGoBack()) {
+                animatePageTransition(forward = false)
+                tab.webView.goBack()
+            } else if (tab.currentUrl.isNotEmpty()) {
+                animatePageTransition(forward = false)
+                showStartPageForCurrentTab()
+            }
+        }
+
+        binding.btnForwardGlass.setOnClickListener {
+            val tab = currentTab() ?: return@setOnClickListener
+            if (tab.webView.canGoForward()) {
+                animatePageTransition(forward = true)
+                tab.webView.goForward()
+            }
+        }
+
+        binding.addressPillGlass.setOnClickListener {
+            if (!isEditingAddress) enterAddressEditMode()
+        }
+
+        binding.etAddressEdit.setOnEditorActionListener { _, actionId, event ->
             if (actionId == EditorInfo.IME_ACTION_GO ||
                 (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
             ) {
-                loadInput(binding.etUrl.text.toString())
-                hideKeyboard()
+                val query = binding.etAddressEdit.text.toString()
+                exitAddressEditMode()
+                if (query.isNotBlank()) {
+                    navigateCurrentTab(resolveUrlOrSearch(query), isForwardNav = true)
+                }
                 true
             } else {
                 false
             }
         }
 
-        binding.btnVpn.setOnClickListener {
-            VpnBottomSheet { enable ->
-                if (enable) requestAndStartVpn() else stopVpnService()
-            }.show(supportFragmentManager, "vpn_sheet")
-        }
+        binding.etAddressEdit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (isEditingAddress) updateSuggestions(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
-        binding.btnAdShield.setOnClickListener {
-            adBlockEnabled = !adBlockEnabled
-            val state = if (adBlockEnabled) "ON" else "OFF"
-            Toast.makeText(this, "Ad & Popup Blocker: $state", Toast.LENGTH_SHORT).show()
-            val color = if (adBlockEnabled) R.color.oreo_green else R.color.oreo_text_muted
-            binding.tvBlockedCount.setTextColor(ContextCompat.getColor(this, color))
+        binding.btnTabsGlass.setOnClickListener { openTabSwitcher() }
+        binding.btnDoneTabsGlass.setOnClickListener { closeTabSwitcher() }
+        binding.btnNewTabGlass.setOnClickListener {
+            createNewTab("")
+            closeTabSwitcher()
         }
-
-        binding.btnRefresh.setOnClickListener { currentWebView()?.reload() }
-        binding.btnBack.setOnClickListener {
-            currentWebView()?.let { if (it.canGoBack()) it.goBack() }
-        }
-        binding.btnForward.setOnClickListener {
-            currentWebView()?.let { if (it.canGoForward()) it.goForward() }
-        }
-        binding.btnHome.setOnClickListener { currentWebView()?.loadUrl(HOME_URL) }
-        binding.btnTabs.setOnClickListener { showTabsDialog() }
-        binding.btnMore.setOnClickListener { showMoreMenu(it) }
-
-        updateVpnButtonColor()
     }
 
     private fun setupBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                val wv = currentWebView()
-                if (wv != null && wv.canGoBack()) {
-                    wv.goBack()
-                } else if (tabs.size > 1) {
-                    closeTab(activeTabIndex)
-                } else {
-                    finish()
+                when {
+                    isTabSwitcherOpen -> closeTabSwitcher()
+                    isEditingAddress -> exitAddressEditMode()
+                    else -> {
+                        val tab = currentTab()
+                        if (tab != null && tab.webView.canGoBack()) {
+                            animatePageTransition(forward = false)
+                            tab.webView.goBack()
+                        } else if (tab != null && tab.currentUrl.isNotEmpty()) {
+                            animatePageTransition(forward = false)
+                            showStartPageForCurrentTab()
+                        } else if (tabs.size > 1) {
+                            closeTab(activeTabIndex)
+                        } else {
+                            finish()
+                        }
+                    }
                 }
             }
         })
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createNewTab(url: String) {
-        val webView = WebView(this).apply {
+    private fun createWebViewForTab(): WebView {
+        return WebView(this).apply {
+            setBackgroundColor(ThemeTokens.BG_BLACK)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -130,13 +251,10 @@ class MainActivity : AppCompatActivity() {
                 displayZoomControls = false
                 useWideViewPort = true
                 loadWithOverviewMode = true
-                // Strict Popup Blocking
                 setSupportMultipleWindows(false)
                 javaScriptCanOpenWindowsAutomatically = false
                 safeBrowsingEnabled = false
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                }
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             }
 
             webViewClient = object : WebViewClient() {
@@ -145,14 +263,19 @@ class MainActivity : AppCompatActivity() {
                     request: WebResourceRequest?
                 ): WebResourceResponse? {
                     val reqUrl = request?.url?.toString()
-                    if (adBlockEnabled && AdBlocker.isAdHost(reqUrl)) {
-                        runOnUiThread {
-                            blockedCount++
-                            binding.tvBlockedCount.text = blockedCount.toString()
+                    return when (AdBlocker.classifyUrl(reqUrl)) {
+                        AdBlocker.BlockCategory.AD -> {
+                            BlockingPreferences.recordAdBlocked()
+                            runOnUiThread { updateStatusSummaries() }
+                            AdBlocker.createEmptyResponse()
                         }
-                        return AdBlocker.createEmptyResponse()
+                        AdBlocker.BlockCategory.TRACKER -> {
+                            BlockingPreferences.recordTrackerBlocked()
+                            runOnUiThread { updateStatusSummaries() }
+                            AdBlocker.createEmptyResponse()
+                        }
+                        AdBlocker.BlockCategory.NONE -> super.shouldInterceptRequest(view, request)
                     }
-                    return super.shouldInterceptRequest(view, request)
                 }
 
                 override fun shouldOverrideUrlLoading(
@@ -160,9 +283,14 @@ class MainActivity : AppCompatActivity() {
                     request: WebResourceRequest?
                 ): Boolean {
                     val target = request?.url?.toString() ?: return false
-                    if (adBlockEnabled && AdBlocker.isAdHost(target)) {
-                        blockedCount++
-                        binding.tvBlockedCount.text = blockedCount.toString()
+                    val category = AdBlocker.classifyUrl(target)
+                    if (category != AdBlocker.BlockCategory.NONE) {
+                        if (category == AdBlocker.BlockCategory.AD) {
+                            BlockingPreferences.recordAdBlocked()
+                        } else {
+                            BlockingPreferences.recordTrackerBlocked()
+                        }
+                        updateStatusSummaries()
                         return true
                     }
                     if (!target.startsWith("http://") && !target.startsWith("https://")) {
@@ -175,28 +303,36 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    if (view == currentWebView() && url != null) {
-                        binding.etUrl.setText(url)
-                        binding.etUrl.setSelection(0)
+                    val tab = tabs.find { it.webView == view } ?: return
+                    if (!url.isNullOrBlank()) {
+                        tab.currentUrl = url
+                    }
+                    if (tab == currentTab()) {
+                        updateAddressPillDisplay()
+                        updateNavButtonsState()
                     }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (adBlockEnabled) {
-                        view?.evaluateJavascript(AdBlocker.ANTI_POPUP_AND_COSMETIC_JS, null)
+                    val tab = tabs.find { it.webView == view } ?: return
+                    tab.title = view?.title?.takeIf { it.isNotBlank() } ?: hostOrFallback(url)
+                    if (BlockingPreferences.popupBlockerEnabled) {
+                        view?.evaluateJavascript(AdBlocker.POPUP_GUARD_JS, null)
+                    }
+                    if (BlockingPreferences.cosmeticFilteringEnabled) {
+                        view?.evaluateJavascript(AdBlocker.COSMETIC_FILTER_JS, null)
+                    }
+                    if (tab == currentTab()) {
+                        updateAddressPillDisplay()
+                        updateNavButtonsState()
                     }
                 }
             }
 
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    if (view != currentWebView()) return
-                    if (newProgress < 100) {
-                        binding.progressBar.visibility = View.VISIBLE
-                        binding.progressBar.progress = newProgress
-                    } else {
-                        binding.progressBar.visibility = View.GONE
-                    }
+                    if (view != currentTab()?.webView) return
+                    updatePillProgress(newProgress)
                 }
 
                 override fun onCreateWindow(
@@ -205,108 +341,390 @@ class MainActivity : AppCompatActivity() {
                     isUserGesture: Boolean,
                     resultMsg: android.os.Message?
                 ): Boolean {
-                    // Block all popup windows
-                    blockedCount++
-                    binding.tvBlockedCount.text = blockedCount.toString()
-                    return false
+                    if (BlockingPreferences.popupBlockerEnabled) {
+                        BlockingPreferences.recordPopupBlocked()
+                        updateStatusSummaries()
+                        return false
+                    }
+                    return super.onCreateWindow(view, isDialog, isUserGesture, resultMsg)
                 }
             }
         }
+    }
 
-        tabs.add(webView)
+    private fun createNewTab(initialUrl: String) {
+        val webView = createWebViewForTab()
+        val tab = BrowserTab(
+            webView = webView,
+            currentUrl = initialUrl,
+            title = if (initialUrl.isBlank()) "Start Page" else hostOrFallback(initialUrl)
+        )
+        tabs.add(tab)
         switchToTab(tabs.lastIndex)
-        webView.loadUrl(url)
+        if (initialUrl.isNotBlank()) {
+            webView.loadUrl(initialUrl)
+        }
     }
 
     private fun switchToTab(index: Int) {
         if (index !in tabs.indices) return
         activeTabIndex = index
+        val tab = tabs[index]
         binding.webViewContainer.removeAllViews()
-        val wv = tabs[index]
-        binding.webViewContainer.addView(wv)
-        binding.etUrl.setText(wv.url ?: "")
+        binding.webViewContainer.addView(tab.webView)
+
+        if (tab.currentUrl.isBlank()) {
+            binding.webViewContainer.visibility = View.GONE
+            binding.startPageScroll.visibility = View.VISIBLE
+        } else {
+            binding.startPageScroll.visibility = View.GONE
+            binding.webViewContainer.visibility = View.VISIBLE
+        }
+
         binding.tvTabCount.text = tabs.size.toString()
+        updateAddressPillDisplay()
+        updateNavButtonsState()
     }
 
     private fun closeTab(index: Int) {
         if (index !in tabs.indices) return
-        val wv = tabs.removeAt(index)
-        wv.destroy()
+        val removed = tabs.removeAt(index)
+        removed.webView.stopLoading()
+        removed.webView.destroy()
         if (tabs.isEmpty()) {
-            createNewTab(HOME_URL)
+            createNewTab("")
         } else {
             switchToTab(minOf(index, tabs.lastIndex))
         }
     }
 
-    private fun currentWebView(): WebView? = tabs.getOrNull(activeTabIndex)
+    private fun showStartPageForCurrentTab() {
+        val tab = currentTab() ?: return
+        tab.currentUrl = ""
+        tab.title = "Start Page"
+        binding.webViewContainer.visibility = View.GONE
+        binding.startPageScroll.visibility = View.VISIBLE
+        updateAddressPillDisplay()
+        updateNavButtonsState()
+    }
 
-    private fun loadInput(raw: String) {
+    private fun navigateCurrentTab(url: String, isForwardNav: Boolean) {
+        val tab = currentTab() ?: return
+        if (isForwardNav) animatePageTransition(forward = true)
+        tab.currentUrl = url
+        binding.startPageScroll.visibility = View.GONE
+        binding.webViewContainer.visibility = View.VISIBLE
+        tab.webView.loadUrl(url)
+        updateAddressPillDisplay()
+        updateNavButtonsState()
+    }
+
+    private fun resolveUrlOrSearch(raw: String): String {
         val input = raw.trim()
-        if (input.isEmpty()) return
-        val targetUrl = when {
+        return when {
             input.startsWith("http://") || input.startsWith("https://") -> input
             input.contains(".") && !input.contains(" ") -> "https://$input"
-            else -> {
-                val encoded = URLEncoder.encode(input, "UTF-8")
-                // Google Search with no SafeSearch filter
-                "https://www.google.com/search?q=$encoded&safe=off"
+            else -> "https://www.google.com/search?q=${URLEncoder.encode(input, "UTF-8")}&safe=off"
+        }
+    }
+
+    private fun currentTab(): BrowserTab? = tabs.getOrNull(activeTabIndex)
+
+    private fun hostOrFallback(url: String?): String {
+        if (url.isNullOrBlank()) return "Start Page"
+        return runCatching { Uri.parse(url).host?.removePrefix("www.") }.getOrNull() ?: url
+    }
+
+    private fun updateAddressPillDisplay() {
+        val tab = currentTab()
+        val url = tab?.currentUrl.orEmpty()
+        if (url.isBlank()) {
+            Icons.apply(binding.ivPillIcon, Icons.Name.COMPASS, ThemeTokens.TEXT_SECONDARY)
+            binding.tvAddressDisplay.text = "Search Google or enter URL"
+            binding.tvAddressDisplay.setTextColor(ThemeTokens.TEXT_SECONDARY)
+        } else {
+            Icons.apply(binding.ivPillIcon, Icons.Name.LOCK, ThemeTokens.TEXT_PRIMARY)
+            binding.tvAddressDisplay.text = hostOrFallback(url)
+            binding.tvAddressDisplay.setTextColor(ThemeTokens.TEXT_PRIMARY)
+        }
+    }
+
+    private fun updateNavButtonsState() {
+        val tab = currentTab()
+        val canBack = tab != null && (tab.webView.canGoBack() || tab.currentUrl.isNotBlank())
+        val canForward = tab != null && tab.webView.canGoForward()
+
+        binding.btnBackGlass.alpha = if (canBack) 1f else 0.4f
+        binding.btnBackGlass.isEnabled = canBack
+        binding.btnForwardGlass.alpha = if (canForward) 1f else 0.4f
+        binding.btnForwardGlass.isEnabled = canForward
+    }
+
+    private fun updatePillProgress(progress: Int) {
+        val line = binding.pillProgressLine
+        if (progress in 1..99) {
+            line.visibility = View.VISIBLE
+            line.alpha = 1f
+            line.scaleX = progress / 100f
+        } else {
+            line.scaleX = 1f
+            line.animate().alpha(0f).setDuration(250L).withEndAction {
+                line.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    private fun enterAddressEditMode() {
+        isEditingAddress = true
+        binding.addressPillGlass.isFocusRingActive = true
+        binding.tvAddressDisplay.visibility = View.GONE
+        binding.btnShieldQuick.visibility = View.GONE
+        binding.etAddressEdit.visibility = View.VISIBLE
+        binding.etAddressEdit.setText(currentTab()?.currentUrl.orEmpty())
+        binding.etAddressEdit.requestFocus()
+        binding.etAddressEdit.selectAll()
+
+        val hideViews = listOf(binding.btnBackGlass, binding.btnForwardGlass, binding.btnTabsGlass)
+        val dur = if (ThemeTokens.isReducedMotion(this)) 0L else 220L
+        for (v in hideViews) {
+            v.animate().alpha(0f).scaleX(0.5f).scaleY(0.5f).setDuration(dur).withEndAction {
+                v.visibility = View.GONE
+            }.start()
+        }
+
+        showKeyboard(binding.etAddressEdit)
+        updateSuggestions(binding.etAddressEdit.text.toString())
+        binding.suggestionsPanel.visibility = View.VISIBLE
+        if (!ThemeTokens.isReducedMotion(this)) {
+            binding.suggestionsPanel.alpha = 0f
+            binding.suggestionsPanel.translationY = 40f
+            binding.suggestionsPanel.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(ThemeTokens.DURATION_SPRING_MS)
+                .setInterpolator(ThemeTokens.SPRING_EASE)
+                .start()
+        }
+    }
+
+    private fun exitAddressEditMode() {
+        isEditingAddress = false
+        binding.addressPillGlass.isFocusRingActive = false
+        binding.etAddressEdit.visibility = View.GONE
+        binding.tvAddressDisplay.visibility = View.VISIBLE
+        binding.btnShieldQuick.visibility = View.VISIBLE
+        binding.suggestionsPanel.visibility = View.GONE
+        hideKeyboard()
+
+        val showViews = listOf(binding.btnBackGlass, binding.btnForwardGlass, binding.btnTabsGlass)
+        val dur = if (ThemeTokens.isReducedMotion(this)) 0L else 240L
+        for (v in showViews) {
+            v.visibility = View.VISIBLE
+            v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(dur)
+                .setInterpolator(ThemeTokens.SPRING_EASE).start()
+        }
+    }
+
+    private fun updateSuggestions(query: String) {
+        val container = binding.suggestionsContainer
+        container.removeAllViews()
+        val trimmed = query.trim()
+
+        if (trimmed.isNotEmpty()) {
+            addSuggestionRow(Icons.Name.SEARCH, "Search Google for \"$trimmed\"") {
+                exitAddressEditMode()
+                navigateCurrentTab(resolveUrlOrSearch(trimmed), isForwardNav = true)
             }
         }
-        currentWebView()?.loadUrl(targetUrl)
-    }
 
-    private fun showTabsDialog() {
-        val titles = tabs.mapIndexed { idx, wv ->
-            val title = wv.title?.takeIf { it.isNotBlank() } ?: wv.url ?: "New Tab"
-            "${idx + 1}. $title"
-        }.toTypedArray()
+        val matching = if (trimmed.isEmpty()) {
+            favorites.take(4)
+        } else {
+            favorites.filter {
+                it.label.contains(trimmed, ignoreCase = true) ||
+                    it.url.contains(trimmed, ignoreCase = true)
+            }.take(4)
+        }
 
-        AlertDialog.Builder(this)
-            .setTitle("Tabs (${tabs.size})")
-            .setItems(titles) { _, which -> switchToTab(which) }
-            .setPositiveButton("+ New Tab") { _, _ -> createNewTab(HOME_URL) }
-            .setNeutralButton("Close Current") { _, _ -> closeTab(activeTabIndex) }
-            .show()
-    }
-
-    private fun showMoreMenu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        popup.menu.add(0, 1, 0, "New Tab")
-        popup.menu.add(0, 2, 1, if (desktopMode) "Mobile Site" else "Desktop Site")
-        popup.menu.add(0, 3, 2, "Clear Cache & Cookies")
-        popup.menu.add(0, 4, 3, "OreoX VPN & Servers")
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> createNewTab(HOME_URL)
-                2 -> toggleDesktopMode()
-                3 -> clearBrowserData()
-                4 -> binding.btnVpn.performClick()
+        for (fav in matching) {
+            addSuggestionRow(fav.icon, "${fav.label} — ${hostOrFallback(fav.url)}") {
+                exitAddressEditMode()
+                navigateCurrentTab(fav.url, isForwardNav = true)
             }
-            true
         }
-        popup.show()
     }
 
-    private fun toggleDesktopMode() {
-        desktopMode = !desktopMode
-        currentWebView()?.let { wv ->
-            wv.settings.userAgentString = if (desktopMode) DESKTOP_UA else null
-            wv.reload()
+    private fun addSuggestionRow(icon: Icons.Name, text: String, onClick: () -> Unit) {
+        val density = resources.displayMetrics.density
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+            setOnClickListener { onClick() }
         }
-        Toast.makeText(
-            this,
-            if (desktopMode) "Desktop Mode ON" else "Mobile Mode ON",
-            Toast.LENGTH_SHORT
-        ).show()
+        val iv = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams((22 * density).toInt(), (22 * density).toInt())
+            Icons.apply(this, icon, ThemeTokens.TEXT_PRIMARY)
+        }
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            setTextColor(ThemeTokens.TEXT_PRIMARY)
+            setPadding((12 * density).toInt(), 0, 0, 0)
+        }
+        row.addView(iv)
+        row.addView(tv)
+        binding.suggestionsContainer.addView(row)
     }
 
-    private fun clearBrowserData() {
-        currentWebView()?.clearCache(true)
-        currentWebView()?.clearHistory()
-        CookieManager.getInstance().removeAllCookies(null)
-        WebStorage.getInstance().deleteAllData()
-        Toast.makeText(this, "Cache, cookies & history cleared", Toast.LENGTH_SHORT).show()
+    private fun openTabSwitcher() {
+        if (isEditingAddress) exitAddressEditMode()
+        isTabSwitcherOpen = true
+        populateTabSwitcherGrid()
+
+        val dur = if (ThemeTokens.isReducedMotion(this)) 0L else ThemeTokens.DURATION_STANDARD_MS
+        binding.pageViewport.animate()
+            .scaleX(0.86f)
+            .scaleY(0.86f)
+            .alpha(0.35f)
+            .setDuration(dur)
+            .setInterpolator(ThemeTokens.STANDARD_EASE)
+            .start()
+
+        binding.tabSwitcherOverlay.visibility = View.VISIBLE
+        binding.tabSwitcherOverlay.alpha = 0f
+        binding.tabSwitcherOverlay.animate().alpha(1f).setDuration(220L).start()
+    }
+
+    private fun closeTabSwitcher() {
+        isTabSwitcherOpen = false
+        val dur = if (ThemeTokens.isReducedMotion(this)) 0L else ThemeTokens.DURATION_STANDARD_MS
+        binding.pageViewport.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(dur)
+            .setInterpolator(ThemeTokens.STANDARD_EASE)
+            .start()
+
+        binding.tabSwitcherOverlay.animate().alpha(0f).setDuration(200L).withEndAction {
+            binding.tabSwitcherOverlay.visibility = View.GONE
+        }.start()
+    }
+
+    private fun populateTabSwitcherGrid() {
+        val density = resources.displayMetrics.density
+        binding.tabsGrid.removeAllViews()
+        val reducedMotion = ThemeTokens.isReducedMotion(this)
+
+        tabs.forEachIndexed { index, tab ->
+            val card = GlassSurfaceView(this).apply {
+                cornerRadiusDp = 26f
+                isFocusRingActive = (index == activeTabIndex)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = (170 * density).toInt()
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    val m = (6 * density).toInt()
+                    setMargins(m, m, m, m)
+                }
+            }
+
+            val inner = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
+            }
+
+            val closeBtn = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams((22 * density).toInt(), (22 * density).toInt()).apply {
+                    gravity = Gravity.END
+                }
+                Icons.apply(this, Icons.Name.CLOSE, ThemeTokens.TEXT_SECONDARY)
+                setOnClickListener {
+                    if (reducedMotion) {
+                        closeTab(index)
+                        populateTabSwitcherGrid()
+                    } else {
+                        card.animate().scaleX(0.7f).scaleY(0.7f).alpha(0f).setDuration(180L)
+                            .withEndAction {
+                                closeTab(index)
+                                populateTabSwitcherGrid()
+                            }.start()
+                    }
+                }
+            }
+
+            val glyph = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams((54 * density).toInt(), (54 * density).toInt()).apply {
+                    topMargin = (8 * density).toInt()
+                }
+                val iconName = if (tab.currentUrl.isBlank()) Icons.Name.COMPASS else Icons.Name.GLOBE
+                Icons.apply(this, iconName, ThemeTokens.TEXT_PRIMARY)
+            }
+
+            val titleTv = TextView(this).apply {
+                text = tab.title
+                textSize = 13f
+                maxLines = 1
+                gravity = Gravity.CENTER
+                setTextColor(ThemeTokens.TEXT_PRIMARY)
+                setPadding(0, (12 * density).toInt(), 0, 0)
+            }
+
+            inner.addView(closeBtn)
+            inner.addView(glyph)
+            inner.addView(titleTv)
+            card.addView(inner)
+
+            card.setOnClickListener {
+                switchToTab(index)
+                closeTabSwitcher()
+            }
+
+            if (!reducedMotion) {
+                card.alpha = 0f
+                card.translationY = 60f * density
+                card.scaleX = 0.8f
+                card.scaleY = 0.8f
+                card.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setStartDelay(index * ThemeTokens.TAB_STAGGER_MS)
+                    .setDuration(ThemeTokens.DURATION_SPRING_MS)
+                    .setInterpolator(ThemeTokens.SPRING_EASE)
+                    .start()
+            }
+
+            binding.tabsGrid.addView(card)
+        }
+    }
+
+    private fun animatePageTransition(forward: Boolean) {
+        if (ThemeTokens.isReducedMotion(this)) return
+        val offset = 34f * resources.displayMetrics.density * if (forward) 1f else -1f
+        binding.pageViewport.translationX = offset
+        binding.pageViewport.alpha = 0.5f
+        binding.pageViewport.animate()
+            .translationX(0f)
+            .alpha(1f)
+            .setDuration(320L)
+            .setInterpolator(ThemeTokens.STANDARD_EASE)
+            .start()
+    }
+
+    private fun openPrivacySettings() {
+        PrivacySettingsBottomSheet {
+            updateStatusSummaries()
+        }.show(supportFragmentManager, "privacy_sheet")
+    }
+
+    private fun openVpnSheet() {
+        VpnBottomSheet { enable ->
+            if (enable) requestAndStartVpn() else stopVpnService()
+        }.show(supportFragmentManager, "vpn_sheet")
     }
 
     private fun requestAndStartVpn() {
@@ -323,7 +741,7 @@ class MainActivity : AppCompatActivity() {
             action = OreoXVpnService.ACTION_CONNECT
         }
         ContextCompat.startForegroundService(this, intent)
-        binding.btnVpn.postDelayed({ updateVpnButtonColor() }, 300)
+        binding.rootContainer.postDelayed({ updateStatusSummaries() }, 300)
     }
 
     private fun stopVpnService() {
@@ -331,23 +749,47 @@ class MainActivity : AppCompatActivity() {
             action = OreoXVpnService.ACTION_DISCONNECT
         }
         startService(intent)
-        binding.btnVpn.postDelayed({ updateVpnButtonColor() }, 300)
+        binding.rootContainer.postDelayed({ updateStatusSummaries() }, 300)
     }
 
-    private fun updateVpnButtonColor() {
-        val colorRes = if (OreoXVpnService.isRunning) R.color.oreo_green else R.color.oreo_text_muted
-        binding.btnVpn.setColorFilter(ContextCompat.getColor(this, colorRes))
+    private fun updateStatusSummaries() {
+        val total = BlockingPreferences.getTotalBlockedAll()
+        val session = BlockingPreferences.getSessionBlockedAll()
+        binding.tvStartPrivacySummary.text =
+            "Session: $session blocked • Total: $total blocked"
+
+        val shieldColor = if (BlockingPreferences.adBlockerEnabled) {
+            R.color.oreo_green
+        } else {
+            R.color.oreo_text_muted
+        }
+        binding.btnShieldQuick.setColorFilter(ContextCompat.getColor(this, shieldColor))
+
+        if (OreoXVpnService.isRunning) {
+            binding.tvStartVpnSummary.text = "Connected (DNS Shield 1.1.1.1 / 9.9.9.9)"
+            binding.ivStartVpnIcon.setColorFilter(ContextCompat.getColor(this, R.color.oreo_green))
+        } else {
+            binding.tvStartVpnSummary.text = "Tap to connect DNS Shield or VPNGate"
+            binding.ivStartVpnIcon.setColorFilter(ContextCompat.getColor(this, R.color.oreo_text))
+        }
+    }
+
+    private fun showKeyboard(view: View) {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
     }
 
     private fun hideKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.hideSoftInputFromWindow(binding.etUrl.windowToken, 0)
+        imm.hideSoftInputFromWindow(binding.etAddressEdit.windowToken, 0)
     }
 
-    companion object {
-        // Google with SafeSearch off (no filter)
-        private const val HOME_URL = "https://www.google.com/?safe=off"
-        private const val DESKTOP_UA =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+    override fun onDestroy() {
+        for (tab in tabs) {
+            tab.webView.stopLoading()
+            tab.webView.destroy()
+        }
+        tabs.clear()
+        super.onDestroy()
     }
 }

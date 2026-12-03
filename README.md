@@ -1,43 +1,28 @@
 # OreoX Browser
 
-**OreoX** is an ultra-lightweight, privacy-first Android browser built on Chromium/WebView, featuring **Google Search with no filter**, **built-in Ad & Popup blocking**, and **Free Public VPN access**.
+**OreoX** is an open-source, lightweight, privacy-focused Android browser built with Kotlin and Android WebView, featuring a dark **Liquid Glass** interface, native ad and popup protection, and an integrated DNS privacy shield.
 
 ## Features
 
-- **Google-Based, Zero Filter**: Defaults to Google (`safe=off`) with SafeSearch disabled and zero content filtering.
-- **No Ads & No Popups**:
-  - Host-level request interception (`AdBlocker.kt`) blocks ad networks, trackers, and redirect domains with 0ms overhead.
-  - Strict popup blocking (`setSupportMultipleWindows(false)`, `window.open` neutralization, and cosmetic CSS ad-hiding).
-  - Live blocked ads/popups counter in the top bar.
-- **Free VPN & Privacy Shield**:
-  - Built-in Android `VpnService` (`OreoXVpnService`) with unfiltered privacy DNS (`1.1.1.1` / `9.9.9.9`).
-  - Live **VPNGate** free public server browser (`VpnGateRepository.kt`) with one-tap `.ovpn` config export/sharing.
-- **Lightweight & Fast**:
-  - Minimal dependencies, dark AMOLED UI, multi-tab support, Desktop Mode toggle, and 1-tap Cache/Cookie wipe.
-
-## Project Structure
-
-```
-OreoX/
-├── .github/workflows/android-ci.yml   # Automated APK build on GitHub Actions
-├── app/src/main/java/com/oreox/browser/
-│   ├── MainActivity.kt                # Browser UI, tabs, Google (no filter) omnibox
-│   ├── AdBlocker.kt                   # Host-based + JS cosmetic ad/popup blocker
-│   ├── OreoXVpnService.kt             # Built-in Android VpnService (unfiltered DNS)
-│   ├── VpnGateRepository.kt           # Live free public VPN server fetcher (VPNGate)
-│   └── VpnBottomSheet.kt              # VPN Shield toggle & server list sheet
-└── app/src/main/res/                  # Dark theme, layouts, vector icons
-```
+- **Liquid Glass Dark UI**:
+  - Pure `#000000` backdrop with slowly drifting blurred slate/silver blobs (`DriftingBlobsView`).
+  - Reusable optical `GlassSurfaceView` with translucent gradients, pointer-tracking specular highlights, spring animations, and reduced-motion support.
+  - Floating bottom navigation bar, expanding address pill with live suggestions, Start Page favorites grid, and a 2-column animated tab switcher.
+- **Native Ad, Tracker & Popup Blocker (`AdBlocker.kt`)**:
+  - Hostname and subdomain-level request interception in `WebViewClient.shouldInterceptRequest()`.
+  - Strict popup protection (`window.open()` interception + `WebChromeClient.onCreateWindow()` blocking).
+  - Throttled `MutationObserver` cosmetic filtering to hide dynamic ad containers without affecting legitimate content.
+  - Thread-safe session & lifetime statistics (`BlockingPreferences.kt`).
+- **Privacy & Protection Settings**:
+  - Dedicated settings sheet to toggle **Ad Blocker**, **Popup Blocker**, and **Cosmetic Filtering** in real time, inspect blocked counts, and reset statistics.
+- **DNS Privacy Shield & VPNGate Client**:
+  - Built-in Android `VpnService` (`OreoXVpnService`) with privacy DNS (`1.1.1.1` / `9.9.9.9`).
+  - Public **VPNGate** academic relay directory browser (`VpnGateRepository.kt`) with `.ovpn` configuration export.
 
 ## Build APK
 
-### Via GitHub Actions (Recommended)
-Every push to `main` automatically builds `app-debug.apk` and uploads it under **Actions → OreoX-debug-apk**.
-
-### Locally
-```bash
-gradle assembleDebug
-```
+Every push to `main` automatically builds the debug APK via GitHub Actions (`.github/workflows/android-ci.yml`) and uploads `OreoX-debug-apk` under the **Actions** tab.
 
 ## License
-MIT
+
+MIT License — see [LICENSE](LICENSE) for details.
