@@ -15,6 +15,8 @@ object ThemeTokens {
     val BLOB_BLUE = Color.parseColor("#1D4ED8")
     val BLOB_VIOLET = Color.parseColor("#6D28D9")
     val BLOB_CYAN = Color.parseColor("#0E7490")
+    val BLOB_MAGENTA = Color.parseColor("#9D174D")
+    val BLOB_INDIGO = Color.parseColor("#312E81")
 
     val TEXT_PRIMARY = Color.WHITE
     val TEXT_SECONDARY = Color.parseColor("#8E8E93")
@@ -25,10 +27,10 @@ object ThemeTokens {
     val ACCENT_SILVER = Color.parseColor("#C7CCD9")
 
     // Glass surface tokens
-    val GLASS_BORDER_INNER = Color.argb(36, 255, 255, 255)   // ~14% white
-    val GLASS_BORDER_TOP = Color.argb(90, 255, 255, 255)     // ~35% white
-    val GLASS_BORDER_BOTTOM = Color.argb(16, 255, 255, 255)  // ~6% white
-    val GLASS_FOCUS_RING = Color.argb(230, 10, 132, 255)
+    val GLASS_BORDER_INNER = Color.argb(46, 255, 255, 255)   // ~18% white
+    val GLASS_BORDER_TOP = Color.argb(112, 255, 255, 255)    // ~44% white
+    val GLASS_BORDER_BOTTOM = Color.argb(20, 255, 255, 255)  // ~8% white
+    val GLASS_FOCUS_RING = Color.argb(235, 10, 132, 255)
 
     // Animation durations & curves
     const val DURATION_STANDARD_MS = 380L

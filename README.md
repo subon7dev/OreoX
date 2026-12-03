@@ -30,7 +30,8 @@
 
 ## Highlights
 
-- **Minimal Liquid Glass UI** — Pure black dark mode with floating navigation, fluid spring transitions, and an organized start page.
+- **Premium Liquid Glass UI** — Pure black dark mode with optically stacked glass surfaces, specular highlights, aurora backdrops, iOS-style squish feedback, and spring motion on every screen.
+- **Safari-grade toolbar** — The floating bar hides while you scroll or type, then springs back the moment you need it, so prompt boxes and send buttons never get covered.
 - **Built-in Protection** — Blocks intrusive ads, trackers, and unwanted popups with real-time controls and session statistics.
 - **Privacy Shield** — Integrated DNS privacy mode and support for public VPN relay configurations.
 - **Lightweight Architecture** — Fast startup, low memory footprint, and smooth multi-tab browsing for Android 8.0+.

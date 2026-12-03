@@ -165,6 +165,7 @@ class MainActivity : AppCompatActivity() {
 
         applyEdgeToEdgeInsets()
         configureGlassSurfaces()
+        applyPremiumFinishes()
         populateFavoritesGrid()
         setupControls()
         setupSettings()
@@ -173,6 +174,7 @@ class MainActivity : AppCompatActivity() {
 
         createNewTab(intent?.dataString ?: "")
         updateStatusSummaries()
+        binding.rootContainer.post { animateStartPageEntrance() }
     }
 
     private fun dp(value: Int): Int =
@@ -269,12 +271,136 @@ class MainActivity : AppCompatActivity() {
             frostedDarkBase = true
             pressable = false
         }
+        binding.startSearchPill.apply {
+            isPill = true
+            frostedDarkBase = false
+            pressable = true
+            cornerRadiusDp = 23f
+        }
+    }
+
+    private fun applyPremiumFinishes() {
+        decorateRowIcon(binding.cardPrivacyReport, R.drawable.bg_icon_tile_green)
+        decorateRowIcon(binding.cardVpnShield, R.drawable.bg_icon_tile_blue)
+        attachIosPressFeedback(
+            binding.btnStartSettings,
+            binding.btnBack,
+            binding.btnForward,
+            binding.btnReload,
+            binding.btnShare,
+            binding.btnTabs,
+            binding.tvAa,
+            binding.btnSettingsDone,
+            binding.btnDownloadsClose,
+            binding.btnDownloadsSearch,
+            binding.btnDownloadsSettings,
+            binding.btnNewTab,
+            binding.btnDoneTabs
+        )
+
+        // iOS Settings style: every row glyph sits on a coloured glass tile.
+        val palette = intArrayOf(
+            R.drawable.bg_icon_tile_blue,
+            R.drawable.bg_icon_tile_indigo,
+            R.drawable.bg_icon_tile_green,
+            R.drawable.bg_icon_tile_teal,
+            R.drawable.bg_icon_tile_orange,
+            R.drawable.bg_icon_tile_purple,
+            R.drawable.bg_icon_tile_blue,
+            R.drawable.bg_icon_tile_gray,
+            R.drawable.bg_icon_tile_gray
+        )
+        var paletteIndex = 0
+
+        fun applyIcon(icon: ImageView, tileRes: Int) {
+            icon.layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+            icon.setPadding(dp(7), dp(7), dp(7), dp(7))
+            icon.setBackgroundResource(tileRes)
+            icon.imageTintList = ColorStateList.valueOf(ThemeTokens.TEXT_PRIMARY)
+        }
+
+        fun walk(parent: ViewGroup) {
+            for (index in 0 until parent.childCount) {
+                val child = parent.getChildAt(index)
+                if (child is LinearLayout && child.orientation == LinearLayout.HORIZONTAL) {
+                    if (child.isClickable) {
+                        attachIosPressFeedback(child, scale = 0.985f)
+                    }
+                    val icon = child.getChildAt(0) as? ImageView
+                    if (icon != null &&
+                        icon.layoutParams.width in dp(18)..dp(24) &&
+                        icon.background == null
+                    ) {
+                        applyIcon(icon, palette[paletteIndex % palette.size])
+                        paletteIndex++
+                    }
+                }
+                if (child is ViewGroup) walk(child)
+            }
+        }
+
+        walk(binding.settingsScroll)
+    }
+
+    private fun decorateRowIcon(row: LinearLayout, tileRes: Int) {
+        val icon = row.getChildAt(0) as? ImageView ?: return
+        icon.layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+        icon.setPadding(dp(7), dp(7), dp(7), dp(7))
+        icon.setBackgroundResource(tileRes)
+        icon.imageTintList = ColorStateList.valueOf(ThemeTokens.TEXT_PRIMARY)
+    }
+
+    /** iOS-style squish on touch: quick press-in, springy release. */
+    private fun attachIosPressFeedback(vararg views: View, scale: Float = 0.93f) {
+        if (ThemeTokens.isReducedMotion(this)) return
+        for (view in views) {
+            view.setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> v.animate()
+                        .scaleX(scale)
+                        .scaleY(scale)
+                        .setDuration(ThemeTokens.DURATION_PRESS_MS)
+                        .setInterpolator(ThemeTokens.STANDARD_EASE)
+                        .start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(340L)
+                        .setInterpolator(ThemeTokens.SPRING_EASE)
+                        .start()
+                }
+                false
+            }
+        }
+    }
+
+    private fun animateStartPageEntrance() {
+        if (ThemeTokens.isReducedMotion(this)) return
+        if (binding.startPageScroll.visibility != View.VISIBLE) return
+        val targets = listOf(
+            binding.startSearchPill to 0L,
+            binding.favoritesGrid to 55L,
+            binding.cardPrivacyReport to 115L,
+            binding.cardVpnShield to 160L
+        )
+        for ((view, delay) in targets) {
+            view.animate().cancel()
+            view.alpha = 0f
+            view.translationY = dp(18).toFloat()
+            view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(delay)
+                .setDuration(ThemeTokens.DURATION_SPRING_MS)
+                .setInterpolator(ThemeTokens.SPRING_EASE)
+                .start()
+        }
     }
 
     private fun populateFavoritesGrid() {
         binding.favoritesGrid.removeAllViews()
 
-        for (bookmark in BookmarkStore.all()) {
+        BookmarkStore.all().forEachIndexed { index, bookmark ->
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -286,7 +412,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val tile = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
+                layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
                 isClickable = true
                 isFocusable = true
                 foreground = selectableItemBackground()
@@ -300,9 +426,13 @@ class MainActivity : AppCompatActivity() {
                     setImageResource(bookmark.iconRes)
                 })
             } else {
-                tile.background = GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat()
-                    setColor(letterColor(bookmark.url))
+                val base = letterColor(bookmark.url)
+                tile.background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(lighten(base, 0.28f), base)
+                ).apply {
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), 0x40FFFFFF)
                 }
                 tile.addView(TextView(this).apply {
                     layoutParams = FrameLayout.LayoutParams(
@@ -354,7 +484,32 @@ class MainActivity : AppCompatActivity() {
             cell.addView(tile)
             cell.addView(label)
             binding.favoritesGrid.addView(cell)
+
+            if (!ThemeTokens.isReducedMotion(this)) {
+                cell.alpha = 0f
+                cell.translationY = dp(14).toFloat()
+                cell.scaleX = 0.92f
+                cell.scaleY = 0.92f
+                cell.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setStartDelay(index * 32L)
+                    .setDuration(ThemeTokens.DURATION_SPRING_MS)
+                    .setInterpolator(ThemeTokens.SPRING_EASE)
+                    .start()
+            }
         }
+    }
+
+    private fun lighten(color: Int, amount: Float): Int {
+        fun blend(channel: Int) = (channel + (255 - channel) * amount).toInt().coerceIn(0, 255)
+        return android.graphics.Color.rgb(
+            blend(android.graphics.Color.red(color)),
+            blend(android.graphics.Color.green(color)),
+            blend(android.graphics.Color.blue(color))
+        )
     }
 
     private fun letterColor(url: String): Int {
@@ -375,6 +530,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupControls() {
         binding.btnStartSettings.setOnClickListener { openSettings() }
+        binding.startSearchPill.setOnClickListener { enterAddressEditMode() }
         binding.cardPrivacyReport.setOnClickListener { openSettings(scrollToPrivacy = true) }
         binding.cardVpnShield.setOnClickListener { openVpnSheet() }
 
@@ -829,6 +985,7 @@ class MainActivity : AppCompatActivity() {
         tab.title = "Start Page"
         binding.webViewContainer.visibility = View.GONE
         binding.startPageScroll.visibility = View.VISIBLE
+        animateStartPageEntrance()
         updateAddressPillDisplay()
         updateNavButtonsState()
     }
@@ -900,7 +1057,15 @@ class MainActivity : AppCompatActivity() {
         if (progress in 1..99) {
             line.visibility = View.VISIBLE
             line.alpha = 1f
-            line.scaleX = progress / 100f
+            if (ThemeTokens.isReducedMotion(this)) {
+                line.scaleX = progress / 100f
+            } else {
+                line.animate()
+                    .scaleX(progress / 100f)
+                    .setDuration(200L)
+                    .setInterpolator(ThemeTokens.STANDARD_EASE)
+                    .start()
+            }
         } else {
             line.scaleX = 1f
             line.animate().alpha(0f).setDuration(220L).withEndAction {
@@ -1154,6 +1319,7 @@ class MainActivity : AppCompatActivity() {
                     switchToTab(index)
                     closeTabSwitcher()
                 }
+                attachIosPressFeedback(this, scale = 0.97f)
             }
 
             val preview = FrameLayout(this).apply {
@@ -1349,19 +1515,21 @@ class MainActivity : AppCompatActivity() {
         } else {
             "Not connected"
         }
-        binding.ivStartVpnIcon.setColorFilter(
-            if (vpnActive) ContextCompat.getColor(this, R.color.oreo_green)
-            else ThemeTokens.TEXT_PRIMARY
+        binding.ivStartVpnIcon.setBackgroundResource(
+            if (vpnActive) R.drawable.bg_icon_tile_green else R.drawable.bg_icon_tile_gray
         )
+        binding.ivStartVpnIcon.imageTintList =
+            ColorStateList.valueOf(ThemeTokens.TEXT_PRIMARY)
         binding.tvSettingsVpnStatus.text = if (vpnActive) {
             "Connected • 1.1.1.1 / 9.9.9.9"
         } else {
             "Not connected"
         }
-        binding.ivSettingsVpnIcon.setColorFilter(
-            if (vpnActive) ContextCompat.getColor(this, R.color.oreo_green)
-            else ThemeTokens.TEXT_PRIMARY
+        binding.ivSettingsVpnIcon.setBackgroundResource(
+            if (vpnActive) R.drawable.bg_icon_tile_green else R.drawable.bg_icon_tile_gray
         )
+        binding.ivSettingsVpnIcon.imageTintList =
+            ColorStateList.valueOf(ThemeTokens.TEXT_PRIMARY)
 
         binding.tvStatAds.text = BlockingPreferences.totalAds.get().toString()
         binding.tvStatTrackers.text = BlockingPreferences.totalTrackers.get().toString()
@@ -1517,7 +1685,7 @@ class MainActivity : AppCompatActivity() {
     private fun versionName(): String {
         return runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.3.4" }
+        }.getOrNull().orEmpty().ifBlank { "1.4.0" }
     }
 
     private fun selectableItemBackground(): Drawable? {
@@ -2015,10 +2183,39 @@ class MainActivity : AppCompatActivity() {
         binding.btnDownloadsSearch.setOnClickListener {
             val showing = binding.downloadsSearchBar.visibility == View.VISIBLE
             if (showing) {
-                binding.downloadsSearchBar.visibility = View.GONE
                 binding.etDownloadsSearch.setText("")
+                if (ThemeTokens.isReducedMotion(this)) {
+                    binding.downloadsSearchBar.visibility = View.GONE
+                } else {
+                    binding.downloadsSearchBar.animate().cancel()
+                    binding.downloadsSearchBar.animate()
+                        .alpha(0f)
+                        .translationY(-dp(8).toFloat())
+                        .setDuration(160L)
+                        .setInterpolator(ThemeTokens.STANDARD_EASE)
+                        .withEndAction {
+                            binding.downloadsSearchBar.visibility = View.GONE
+                            binding.downloadsSearchBar.alpha = 1f
+                            binding.downloadsSearchBar.translationY = 0f
+                        }
+                        .start()
+                }
             } else {
                 binding.downloadsSearchBar.visibility = View.VISIBLE
+                if (ThemeTokens.isReducedMotion(this)) {
+                    binding.downloadsSearchBar.alpha = 1f
+                    binding.downloadsSearchBar.translationY = 0f
+                } else {
+                    binding.downloadsSearchBar.animate().cancel()
+                    binding.downloadsSearchBar.alpha = 0f
+                    binding.downloadsSearchBar.translationY = -dp(8).toFloat()
+                    binding.downloadsSearchBar.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration(300L)
+                        .setInterpolator(ThemeTokens.SPRING_EASE)
+                        .start()
+                }
                 binding.etDownloadsSearch.requestFocus()
                 binding.etDownloadsSearch.post {
                     val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
@@ -2153,7 +2350,7 @@ class MainActivity : AppCompatActivity() {
 
         val tile = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
-            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_ios_action_icon)
+            background = ContextCompat.getDrawable(this@MainActivity, tileForMime(entry.mime))
         }
         tile.addView(ImageView(this).apply {
             layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
@@ -2208,6 +2405,7 @@ class MainActivity : AppCompatActivity() {
         more.setOnClickListener { showDownloadActions(entry) }
         row.addView(more)
 
+        attachIosPressFeedback(row, scale = 0.985f)
         row.setOnClickListener { openDownloadEntry(entry) }
         return row
     }
@@ -2281,6 +2479,21 @@ class MainActivity : AppCompatActivity() {
                 type.contains("document") || type.contains("msword") ||
                 type.contains("sheet") -> R.drawable.ic_sf_notes
             else -> R.drawable.ic_safari_download
+        }
+    }
+
+    private fun tileForMime(mime: String): Int {
+        val type = mime.lowercase(Locale.ROOT)
+        return when {
+            type.startsWith("image/") -> R.drawable.bg_icon_tile_teal
+            type.startsWith("video/") -> R.drawable.bg_icon_tile_purple
+            type.startsWith("audio/") -> R.drawable.bg_icon_tile_pink
+            type.contains("zip") || type.contains("rar") || type.contains("tar") ||
+                type.contains("7z") || type.contains("gzip") -> R.drawable.bg_icon_tile_orange
+            type.startsWith("text/") || type.contains("pdf") ||
+                type.contains("document") || type.contains("msword") ||
+                type.contains("sheet") -> R.drawable.bg_icon_tile_red
+            else -> R.drawable.bg_icon_tile_blue
         }
     }
 
