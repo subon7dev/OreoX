@@ -3,12 +3,14 @@ package com.oreox.browser
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -200,8 +202,15 @@ class SafariActionSheet(
         sheet.behavior.skipCollapsed = true
         sheet.behavior.isDraggable = true
         sheet.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        sheet.window?.setDimAmount(0.32f)
         sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             ?.setBackgroundColor(Color.TRANSPARENT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                sheet.window?.setBackgroundBlurRadius((30 * resources.displayMetrics.density).toInt())
+            }
+        }
     }
 }
 

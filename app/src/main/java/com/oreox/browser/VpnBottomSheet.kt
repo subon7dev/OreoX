@@ -3,11 +3,13 @@ package com.oreox.browser
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.util.Base64
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -82,8 +84,15 @@ class VpnBottomSheet(
         sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         sheet.behavior.skipCollapsed = true
         sheet.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        sheet.window?.setDimAmount(0.32f)
         sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             ?.setBackgroundColor(Color.TRANSPARENT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                sheet.window?.setBackgroundBlurRadius((30 * resources.displayMetrics.density).toInt())
+            }
+        }
     }
 
     private fun updateStatusUi(active: Boolean) {

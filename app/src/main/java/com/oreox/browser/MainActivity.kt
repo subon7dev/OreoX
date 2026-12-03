@@ -117,7 +117,7 @@ class MainActivity : AppCompatActivity() {
                 0,
                 systemBars.top,
                 0,
-                systemBars.bottom + dp(84)
+                0
             )
             binding.floatingBottomBar.updateLayoutParams<MarginLayoutParams> {
                 bottomMargin = bottom + dp(8)

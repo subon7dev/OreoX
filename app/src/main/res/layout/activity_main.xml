@@ -544,6 +544,11 @@
         android:focusable="true"
         android:visibility="gone">
 
+        <com.oreox.browser.DriftingBlobsView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0.5" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -553,6 +558,7 @@
                 android:id="@+id/settingsNavBar"
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
+                android:background="@drawable/bg_ios_nav_bar"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="6dp">

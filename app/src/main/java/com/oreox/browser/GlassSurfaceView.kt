@@ -14,20 +14,17 @@ import android.view.MotionEvent
 import android.widget.FrameLayout
 
 /**
- * Reusable Liquid Glass Surface for OreoX.
+ * Reusable Liquid Glass surface for OreoX.
  *
- * Platform Blur & Glass Implementation Notes (Android 8.0+ / API 26+):
- * - Android's View system does not expose a cross-API real-time backdrop-filter blur
- *   (RenderEffect on API 31+ blurs the view's own content rather than arbitrary views behind it
- *   without a dedicated RenderNode / Surface pipeline).
- * - To maintain 60fps performance and full Android 8.0–15 compatibility with zero memory bloat,
- *   GlassSurfaceView renders a multi-layered optical glass stack:
- *   1. Soft drop shadow (28% black)
- *   2. Diagonal translucent white gradient fill (10% -> 18% white)
- *   3. Interactive 130dp radial specular highlight following pointer/finger coordinates
- *   4. 1dp inner border (18% white) + brighter 1.5dp top inner rim (60% white) + faint bottom rim
- *   5. Optional 1.5dp white focus ring (used when editing the address pill)
- *   6. Spring-based 0.92x press feedback (respecting reduced-motion accessibility settings).
+ * Android has no cross-API backdrop blur for arbitrary views, so this view
+ * composites a physically-inspired optical stack instead:
+ *   1. Translucent dark frost base
+ *   2. Diagonal light refraction sweep
+ *   3. Soft top specular bloom + finger-following highlight
+ *   4. Thick bevelled rim that bends light (bright top, dark bottom)
+ *   5. Chromatic-aberration fringe on the left/right edges
+ *   6. Hairline glass border, optional blue focus ring
+ *   7. Spring press feedback (reduced-motion aware)
  */
 open class GlassSurfaceView @JvmOverloads constructor(
     context: Context,
@@ -63,20 +60,30 @@ open class GlassSurfaceView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val rect = RectF()
+    private val innerRect = RectF()
     private val clipPath = Path()
 
+    private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val darkBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(242, 28, 28, 30) // iOS dark translucent material
-    }
+    private val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val domePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 7f * density
+    }
+    private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.15f * density
+        strokeWidth = 1.1f * density
+    }
+    private val chromaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f * density
     }
     private val focusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.5f * density
+        strokeWidth = 1.6f * density
         color = ThemeTokens.GLASS_FOCUS_RING
     }
 
@@ -86,7 +93,9 @@ open class GlassSurfaceView @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
-        elevation = 6f * density
+        elevation = 8f * density
+        outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        clipToOutline = false
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -114,7 +123,7 @@ open class GlassSurfaceView @JvmOverloads constructor(
                 if (pressable && !ThemeTokens.isReducedMotion(context)) {
                     animate().scaleX(1f)
                         .scaleY(1f)
-                        .setDuration(320L)
+                        .setDuration(360L)
                         .setInterpolator(ThemeTokens.SPRING_EASE)
                         .start()
                 }
@@ -138,32 +147,83 @@ open class GlassSurfaceView @JvmOverloads constructor(
         val save = canvas.save()
         canvas.clipPath(clipPath)
 
-        // 0. Optional frosted dark base (prevents background text bleed-through in bars/panels)
-        if (frostedDarkBase) {
-            canvas.drawRoundRect(rect, radius, radius, darkBasePaint)
+        // 1. Frosted base — keeps content legible while letting colour bleed through.
+        basePaint.color = if (frostedDarkBase) {
+            Color.argb(232, 18, 18, 21)
+        } else {
+            Color.argb(196, 20, 20, 24)
         }
+        canvas.drawRoundRect(rect, radius, radius, basePaint)
 
-        // 1. Diagonal translucent glass fill (10% -> 4% white)
+        // 2. Diagonal refraction sweep.
         fillPaint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(
-                Color.argb(30, 255, 255, 255),
-                Color.argb(10, 255, 255, 255)
+                Color.argb(34, 255, 255, 255),
+                Color.argb(14, 255, 255, 255),
+                Color.argb(4, 255, 255, 255)
             ),
-            null,
+            floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
 
-        // 2. Specular radial highlight following finger
+        // 3. Top bloom + soft dome light.
+        bloomPaint.shader = LinearGradient(
+            0f, 0f, 0f, h * 0.62f,
+            intArrayOf(Color.argb(30, 255, 255, 255), Color.TRANSPARENT),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h * 0.62f, bloomPaint)
+
+        val dome = domePaint
+        dome.shader = RadialGradient(
+            w * 0.30f, -h * 0.10f, w * 0.75f,
+            intArrayOf(Color.argb(22, 255, 255, 255), Color.TRANSPARENT),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, dome)
+
+        // 4. Bevelled lens edge: light bends at the top, shadow pools at the bottom.
+        innerRect.set(0f, 0f, w, h)
+        edgePaint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(
+                Color.argb(58, 255, 255, 255),
+                Color.argb(18, 255, 255, 255),
+                Color.TRANSPARENT,
+                Color.argb(12, 0, 0, 0),
+                Color.argb(64, 0, 0, 0)
+            ),
+            floatArrayOf(0f, 0.14f, 0.5f, 0.82f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(innerRect, radius, radius, edgePaint)
+
+        // 5. Bottom inner shade for depth.
+        shadePaint.shader = LinearGradient(
+            0f, h * 0.70f, 0f, h,
+            intArrayOf(Color.TRANSPARENT, Color.argb(30, 0, 0, 0)),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, h * 0.70f, w, h, shadePaint)
+
+        // 6. Finger-following specular.
         if (isPointerInside && pointerX >= 0f && pointerY >= 0f) {
-            val specRadius = 110f * density
+            val specRadius = 120f * density
             specularPaint.shader = RadialGradient(
                 pointerX,
                 pointerY,
                 specRadius,
-                intArrayOf(Color.argb(72, 255, 255, 255), Color.TRANSPARENT),
-                floatArrayOf(0f, 1f),
+                intArrayOf(
+                    Color.argb(84, 255, 255, 255),
+                    Color.argb(24, 255, 255, 255),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawCircle(pointerX, pointerY, specRadius, specularPaint)
@@ -171,7 +231,25 @@ open class GlassSurfaceView @JvmOverloads constructor(
 
         canvas.restoreToCount(save)
 
-        // 3. Curved iOS 26 Liquid Glass rim: bright top highlight fading smoothly around corners
+        // 7. Chromatic aberration fringe on the side bevels.
+        chromaPaint.shader = LinearGradient(
+            0f, 0f, w, 0f,
+            intArrayOf(
+                Color.argb(52, 10, 132, 255),
+                Color.argb(12, 10, 132, 255),
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                Color.argb(12, 255, 159, 10),
+                Color.argb(52, 255, 159, 10)
+            ),
+            floatArrayOf(0f, 0.14f, 0.34f, 0.66f, 0.86f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        val chromaInset = 0.8f * density
+        innerRect.set(chromaInset, chromaInset, w - chromaInset, h - chromaInset)
+        canvas.drawRoundRect(innerRect, radius, radius, chromaPaint)
+
+        // 8. Hairline rim (or focus ring while editing the address).
         val halfStroke = 0.75f * density
         rect.set(halfStroke, halfStroke, w - halfStroke, h - halfStroke)
         if (isFocusRingActive) {
