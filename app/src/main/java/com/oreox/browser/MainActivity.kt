@@ -9,6 +9,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -18,10 +19,13 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
+import android.text.format.Formatter
 import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
@@ -52,6 +56,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -62,6 +67,10 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -81,6 +90,7 @@ class MainActivity : AppCompatActivity() {
     private var isEditingAddress = false
     private var isTabSwitcherOpen = false
     private var isSettingsOpen = false
+    private var isDownloadsOpen = false
     private var isBottomBarHidden = false
     private var scrollDirectionAccum = 0
     private var lastPageScrollY = 0
@@ -99,6 +109,7 @@ class MainActivity : AppCompatActivity() {
         val file: File,
         var mime: String?,
         val suggestedName: String?,
+        val sourceUrl: String?,
         var bytes: Long = 0
     )
 
@@ -134,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         BlockingPreferences.init(this)
         BrowserPreferences.init(this)
         BookmarkStore.init(this)
+        DownloadStore.init(this)
         cleanupStaleBlobDownloads()
         defaultUserAgent = WebSettings.getDefaultUserAgent(this)
 
@@ -145,6 +157,7 @@ class MainActivity : AppCompatActivity() {
         populateFavoritesGrid()
         setupControls()
         setupSettings()
+        setupDownloads()
         setupBackHandler()
 
         createNewTab(intent?.dataString ?: "")
@@ -199,6 +212,18 @@ class MainActivity : AppCompatActivity() {
                 0,
                 0,
                 systemBars.bottom + dp(40)
+            )
+            binding.downloadsTopBar.setPadding(
+                dp(20),
+                systemBars.top + dp(10),
+                dp(20),
+                0
+            )
+            binding.downloadsScroll.setPadding(
+                0,
+                dp(4),
+                0,
+                systemBars.bottom + dp(28)
             )
             insets
         }
@@ -435,6 +460,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    isDownloadsOpen -> closeDownloads()
                     isSettingsOpen -> closeSettings()
                     isTabSwitcherOpen -> closeTabSwitcher()
                     isEditingAddress -> exitAddressEditMode()
@@ -1373,7 +1399,7 @@ class MainActivity : AppCompatActivity() {
     private fun versionName(): String {
         return runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.3.1" }
+        }.getOrNull().orEmpty().ifBlank { "1.3.2" }
     }
 
     private fun selectableItemBackground(): Drawable? {
@@ -1397,7 +1423,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleWebViewScroll(scrollY: Int, oldScrollY: Int) {
-        if (isEditingAddress || isTabSwitcherOpen || isSettingsOpen) return
+        if (isEditingAddress || isTabSwitcherOpen || isSettingsOpen || isDownloadsOpen) return
         val tab = currentTab() ?: return
         if (tab.currentUrl.isBlank()) return
 
@@ -1532,9 +1558,22 @@ class MainActivity : AppCompatActivity() {
                 setAllowedOverRoaming(false)
             }
 
+            val extension = fileName.substringAfterLast('.', "")
+            val mime = download.mimeType?.takeIf { it.isNotBlank() }
+                ?: MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(extension.lowercase(Locale.ROOT))
+                ?: "application/octet-stream"
+
             val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-            manager.enqueue(request)
+            val downloadId = manager.enqueue(request)
+            DownloadStore.addHttpDownload(
+                dmId = downloadId,
+                name = fileName,
+                mime = mime,
+                sourceUrl = download.referer ?: download.url
+            )
             Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
+            if (isDownloadsOpen) renderDownloadsList()
         } catch (t: Throwable) {
             Toast.makeText(
                 this,
@@ -1561,7 +1600,8 @@ class MainActivity : AppCompatActivity() {
         blobTargets[token] = BlobTarget(
             file = temp,
             mime = download.mimeType,
-            suggestedName = download.contentDisposition
+            suggestedName = download.contentDisposition,
+            sourceUrl = download.referer ?: download.url
         )
 
         val webView = download.sourceWebView ?: currentTab()?.webView
@@ -1604,7 +1644,8 @@ class MainActivity : AppCompatActivity() {
             val savedName = publishToDownloads(
                 target.file,
                 target.mime,
-                target.suggestedName
+                target.suggestedName,
+                target.sourceUrl
             )
             runOnUiThread {
                 Toast.makeText(this, "Saved $savedName to Downloads", Toast.LENGTH_LONG).show()
@@ -1660,7 +1701,8 @@ class MainActivity : AppCompatActivity() {
                 val savedName = publishToDownloads(
                     tempFile,
                     mime,
-                    download.contentDisposition
+                    download.contentDisposition,
+                    download.referer ?: download.url
                 )
                 runOnUiThread {
                     Toast.makeText(this, "Saved $savedName to Downloads", Toast.LENGTH_LONG).show()
@@ -1705,7 +1747,7 @@ class MainActivity : AppCompatActivity() {
                     tempFile.outputStream().use { output -> input.copyTo(output) }
                 } ?: throw IllegalStateException("Couldn't open this file")
 
-                val savedName = publishToDownloads(tempFile, mime, displayName)
+                val savedName = publishToDownloads(tempFile, mime, displayName, download.referer ?: download.url)
                 runOnUiThread {
                     Toast.makeText(this, "Saved $savedName to Downloads", Toast.LENGTH_LONG).show()
                 }
@@ -1725,12 +1767,15 @@ class MainActivity : AppCompatActivity() {
     private fun publishToDownloads(
         temp: File,
         mimeType: String?,
-        suggestedName: String?
+        suggestedName: String?,
+        sourceUrl: String? = null
     ): String {
         val finalMime = mimeType
             ?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
             ?: "application/octet-stream"
         val fileName = uniqueDownloadName(downloadFileName(suggestedName, finalMime))
+        var contentUri: String? = null
+        var directPath: String? = null
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = applicationContext.contentResolver
@@ -1749,6 +1794,7 @@ class MainActivity : AppCompatActivity() {
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
+                contentUri = uri.toString()
             } catch (t: Throwable) {
                 resolver.delete(uri, null, null)
                 throw t
@@ -1760,6 +1806,7 @@ class MainActivity : AppCompatActivity() {
             temp.inputStream().use { input ->
                 destination.outputStream().use { output -> input.copyTo(output) }
             }
+            directPath = destination.absolutePath
             MediaScannerConnection.scanFile(
                 applicationContext,
                 arrayOf(destination.absolutePath),
@@ -1768,7 +1815,19 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        val size = runCatching { temp.length() }.getOrDefault(0L)
         temp.delete()
+        DownloadStore.addCompleted(
+            name = fileName,
+            mime = finalMime,
+            size = size,
+            uri = contentUri,
+            path = directPath,
+            sourceUrl = sourceUrl
+        )
+        runOnUiThread {
+            if (isDownloadsOpen) renderDownloadsList()
+        }
         return fileName
     }
 
@@ -1815,12 +1874,502 @@ class MainActivity : AppCompatActivity() {
         return "$base ($index)$ext"
     }
 
+    private fun setupDownloads() {
+        binding.btnDownloadsClose.setOnClickListener { closeDownloads() }
+        binding.btnDownloadsSearch.setOnClickListener {
+            val showing = binding.downloadsSearchBar.visibility == View.VISIBLE
+            if (showing) {
+                binding.downloadsSearchBar.visibility = View.GONE
+                binding.etDownloadsSearch.setText("")
+            } else {
+                binding.downloadsSearchBar.visibility = View.VISIBLE
+                binding.etDownloadsSearch.requestFocus()
+                binding.etDownloadsSearch.post {
+                    val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.showSoftInput(binding.etDownloadsSearch, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+        }
+        binding.etDownloadsSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                renderDownloadsList()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        binding.btnDownloadsSettings.setOnClickListener { showDownloadsMenu() }
+    }
+
     private fun openDownloads() {
+        isDownloadsOpen = true
+        showBottomBar(animate = false)
+        binding.downloadsOverlay.bringToFront()
+        binding.downloadsSearchBar.visibility = View.GONE
+        if (binding.etDownloadsSearch.text.isNotEmpty()) {
+            binding.etDownloadsSearch.setText("")
+        }
+        renderDownloadsList()
+        binding.downloadsOverlay.visibility = View.VISIBLE
+        if (ThemeTokens.isReducedMotion(this)) {
+            binding.downloadsOverlay.alpha = 1f
+        } else {
+            binding.downloadsOverlay.alpha = 0f
+            binding.downloadsOverlay.translationY = dp(26).toFloat()
+            binding.downloadsOverlay.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(300L)
+                .setInterpolator(ThemeTokens.STANDARD_EASE)
+                .start()
+        }
+        syncHttpDownloadStatuses()
+    }
+
+    private fun closeDownloads() {
+        isDownloadsOpen = false
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(binding.etDownloadsSearch.windowToken, 0)
+        binding.etDownloadsSearch.clearFocus()
+        if (ThemeTokens.isReducedMotion(this)) {
+            binding.downloadsOverlay.visibility = View.GONE
+            return
+        }
+        binding.downloadsOverlay.animate()
+            .alpha(0f)
+            .translationY(dp(26).toFloat())
+            .setDuration(220L)
+            .withEndAction {
+                binding.downloadsOverlay.visibility = View.GONE
+                binding.downloadsOverlay.alpha = 1f
+                binding.downloadsOverlay.translationY = 0f
+            }
+            .start()
+    }
+
+    private fun renderDownloadsList() {
+        val container = binding.downloadsList
+        container.removeAllViews()
+        val query = binding.etDownloadsSearch.text.toString().trim()
+        val entries = DownloadStore.all().filter {
+            query.isBlank() || it.name.contains(query, ignoreCase = true)
+        }
+        binding.downloadsStorageSummary.text = storageSummary()
+
+        if (entries.isEmpty()) {
+            container.addView(buildDownloadsEmptyState(query.isNotBlank()))
+            return
+        }
+
+        var lastLabel: String? = null
+        var group: LinearLayout? = null
+        for (entry in entries) {
+            val label = dayLabel(entry.timestamp)
+            if (label != lastLabel) {
+                lastLabel = label
+                container.addView(buildDownloadsSectionHeader(label))
+                group = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = ContextCompat.getDrawable(
+                        this@MainActivity,
+                        R.drawable.bg_ios_group
+                    )
+                    clipToOutline = true
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        setMargins(dp(16), dp(2), dp(16), dp(20))
+                    }
+                }
+                container.addView(group)
+            }
+            val target = group ?: continue
+            if (target.childCount > 0) target.addView(buildDownloadsSeparator())
+            target.addView(buildDownloadRow(entry))
+        }
+    }
+
+    private fun buildDownloadsSectionHeader(label: String): TextView = TextView(this).apply {
+        text = label
+        setTextColor(ThemeTokens.TEXT_SECONDARY)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        letterSpacing = 0.01f
+        setPadding(dp(32), dp(14), dp(32), dp(6))
+    }
+
+    private fun buildDownloadsSeparator(): View = View(this).apply {
+        setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.ios_separator))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+            .apply { marginStart = dp(64) }
+    }
+
+    private fun buildDownloadRow(entry: DownloadStore.Entry): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(6), dp(10))
+            isClickable = true
+            isFocusable = true
+            foreground = selectableItemBackground()
+        }
+
+        val tile = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_ios_action_icon)
+        }
+        tile.addView(ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+            setImageResource(iconForMime(entry.mime))
+            imageTintList = ColorStateList.valueOf(ThemeTokens.TEXT_PRIMARY)
+        })
+        row.addView(tile)
+
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(12) }
+        }
+        texts.addView(TextView(this).apply {
+            text = entry.name
+            setTextColor(ThemeTokens.TEXT_PRIMARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        })
+        texts.addView(TextView(this).apply {
+            text = downloadSubtitle(entry)
+            setTextColor(
+                if (entry.status == DownloadStore.STATUS_FAILED) {
+                    ThemeTokens.TEXT_DISABLED
+                } else {
+                    ThemeTokens.TEXT_SECONDARY
+                }
+            )
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        row.addView(texts)
+
+        val more = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                .apply { marginStart = dp(4) }
+            background = ContextCompat.getDrawable(
+                this@MainActivity,
+                R.drawable.bg_ios_circle_button
+            )
+            isClickable = true
+            isFocusable = true
+            foreground = selectableItemBackground()
+        }
+        more.addView(ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+            setImageResource(R.drawable.ic_safari_ellipsis)
+            imageTintList = ColorStateList.valueOf(ThemeTokens.TEXT_SECONDARY)
+        })
+        more.setOnClickListener { showDownloadActions(entry) }
+        row.addView(more)
+
+        row.setOnClickListener { openDownloadEntry(entry) }
+        return row
+    }
+
+    private fun buildDownloadsEmptyState(searching: Boolean): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(32), dp(80), dp(32), dp(40))
+        }
+        val tile = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(78), dp(78))
+            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_ios_fav_tile)
+            backgroundTintList = ColorStateList.valueOf(0x1FFFFFFF)
+        }
+        tile.addView(ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER)
+            setImageResource(R.drawable.ic_safari_download)
+            imageTintList = ColorStateList.valueOf(ThemeTokens.TEXT_SECONDARY)
+        })
+        wrap.addView(tile)
+        wrap.addView(TextView(this).apply {
+            text = if (searching) "No Results" else "No Downloads"
+            setTextColor(ThemeTokens.TEXT_PRIMARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(6))
+        })
+        wrap.addView(TextView(this).apply {
+            text = if (searching) {
+                "No downloads match that search."
+            } else {
+                "Files you download in OreoX will appear here."
+            }
+            setTextColor(ThemeTokens.TEXT_SECONDARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = Gravity.CENTER
+        })
+        return wrap
+    }
+
+    private fun downloadSubtitle(entry: DownloadStore.Entry): String {
+        val size = if (entry.size > 0L) {
+            Formatter.formatShortFileSize(this, entry.size)
+        } else {
+            null
+        }
+        val time = SimpleDateFormat("h:mm a", Locale.getDefault())
+            .format(Date(entry.timestamp))
+        val host = entry.sourceUrl?.let { source ->
+            runCatching { Uri.parse(source).host }.getOrNull()?.removePrefix("www.")
+        }
+        val status = when (entry.status) {
+            DownloadStore.STATUS_DOWNLOADING -> "Downloading…"
+            DownloadStore.STATUS_FAILED -> "Failed"
+            else -> null
+        }
+        return listOfNotNull(status, size, time, host).joinToString(" • ")
+    }
+
+    private fun iconForMime(mime: String): Int {
+        val type = mime.lowercase(Locale.ROOT)
+        return when {
+            type.startsWith("image/") -> R.drawable.ic_sf_image
+            type.startsWith("video/") -> R.drawable.ic_sf_video
+            type.startsWith("audio/") -> R.drawable.ic_sf_music
+            type.contains("zip") || type.contains("rar") || type.contains("tar") ||
+                type.contains("7z") || type.contains("gzip") -> R.drawable.ic_sf_archive
+            type.startsWith("text/") || type.contains("pdf") ||
+                type.contains("document") || type.contains("msword") ||
+                type.contains("sheet") -> R.drawable.ic_sf_notes
+            else -> R.drawable.ic_safari_download
+        }
+    }
+
+    private fun dayLabel(timestamp: Long): String {
+        val now = Calendar.getInstance()
+        val then = Calendar.getInstance().apply { timeInMillis = timestamp }
+        val sameYear = now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
+        val dayDiff = now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR)
+        return when {
+            sameYear && dayDiff == 0 -> "Today"
+            sameYear && dayDiff == 1 -> "Yesterday"
+            sameYear -> SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+                .format(Date(timestamp))
+            else -> SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+                .format(Date(timestamp))
+        }
+    }
+
+    private fun storageSummary(): String = runCatching {
+        val stat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
+        val total = stat.blockCountLong * stat.blockSizeLong
+        val free = stat.availableBlocksLong * stat.blockSizeLong
+        val used = (total - free).coerceAtLeast(0L)
+        "Using ${Formatter.formatShortFileSize(this, used)} of " +
+            Formatter.formatShortFileSize(this, total)
+    }.getOrDefault("Downloads")
+
+    private fun showDownloadsMenu() {
+        val actions = listOf(
+            SafariActionSheet.Action(
+                label = "Open Downloads Folder",
+                iconRes = R.drawable.ic_safari_download
+            ) { openSystemDownloads() },
+            SafariActionSheet.Action(
+                label = "Clear Download History",
+                iconRes = R.drawable.ic_safari_trash,
+                destructive = true
+            ) { confirmClearDownloads() }
+        )
+        SafariActionSheet(actions = actions).show(supportFragmentManager, "downloads_menu")
+    }
+
+    private fun openSystemDownloads() {
         val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
         runCatching { startActivity(intent) }
             .onFailure {
                 Toast.makeText(this, "No downloads app found", Toast.LENGTH_SHORT).show()
             }
+    }
+
+    private fun confirmClearDownloads() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Clear download history?")
+            .setMessage("This removes the list only. Files already saved stay in Downloads.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Clear") { _, _ ->
+                DownloadStore.clear()
+                renderDownloadsList()
+            }
+            .show()
+    }
+
+    private fun showDownloadActions(entry: DownloadStore.Entry) {
+        val actions = mutableListOf<SafariActionSheet.Action>()
+        if (entry.status == DownloadStore.STATUS_COMPLETED) {
+            actions += SafariActionSheet.Action(
+                label = "Open",
+                iconRes = R.drawable.ic_safari_eye
+            ) { openDownloadEntry(entry) }
+            actions += SafariActionSheet.Action(
+                label = "Share",
+                iconRes = R.drawable.ic_safari_share
+            ) { shareDownloadEntry(entry) }
+        }
+        actions += SafariActionSheet.Action(
+            label = "Delete",
+            iconRes = R.drawable.ic_safari_trash,
+            tint = 0xFFFF453A.toInt(),
+            destructive = true
+        ) { confirmDeleteDownload(entry) }
+        SafariActionSheet(titleText = entry.name, actions = actions)
+            .show(supportFragmentManager, "download_actions")
+    }
+
+    private fun downloadContentUri(entry: DownloadStore.Entry): Uri? {
+        entry.uri?.let { raw ->
+            if (raw.startsWith("content://")) return Uri.parse(raw)
+            if (raw.startsWith("file://")) {
+                val path = runCatching { Uri.parse(raw).path }.getOrNull()
+                if (!path.isNullOrBlank()) {
+                    fileUri(File(path))?.let { return it }
+                }
+            }
+        }
+        entry.path?.let { path ->
+            fileUri(File(path))?.let { return it }
+        }
+        return null
+    }
+
+    private fun fileUri(file: File): Uri? {
+        if (!file.exists()) return null
+        return runCatching {
+            FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        }.getOrNull()
+    }
+
+    private fun openDownloadEntry(entry: DownloadStore.Entry) {
+        if (entry.status == DownloadStore.STATUS_DOWNLOADING) {
+            Toast.makeText(this, "Still downloading…", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (entry.status == DownloadStore.STATUS_FAILED) {
+            Toast.makeText(this, "This download failed", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = downloadContentUri(entry)
+        if (uri == null) {
+            Toast.makeText(this, "File not found in Downloads", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val mime = entry.mime.ifBlank { "*/*" }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(intent) }
+            .onFailure {
+                Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    private fun shareDownloadEntry(entry: DownloadStore.Entry) {
+        val uri = downloadContentUri(entry)
+        if (uri == null) {
+            Toast.makeText(this, "File not found in Downloads", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = entry.mime.ifBlank { "*/*" }
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(Intent.createChooser(intent, entry.name)) }
+            .onFailure {
+                Toast.makeText(this, "No app can share this file", Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    private fun confirmDeleteDownload(entry: DownloadStore.Entry) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Delete download?")
+            .setMessage(entry.name)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ -> deleteDownloadEntry(entry) }
+            .show()
+    }
+
+    private fun deleteDownloadEntry(entry: DownloadStore.Entry) {
+        try {
+            val dmId = entry.dmId
+            if (dmId != null) {
+                (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).remove(dmId)
+            } else {
+                entry.uri?.takeIf { it.startsWith("content://") }?.let { raw ->
+                    runCatching { contentResolver.delete(Uri.parse(raw), null, null) }
+                }
+                entry.path?.let { path ->
+                    runCatching { File(path).delete() }
+                }
+            }
+        } catch (_: Throwable) {
+            // The file may already be gone; still drop it from history.
+        }
+        DownloadStore.remove(entry.id)
+        renderDownloadsList()
+    }
+
+    private fun syncHttpDownloadStatuses() {
+        val pending = DownloadStore.all().filter { it.dmId != null }
+        if (pending.isEmpty()) return
+        Thread {
+            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            var changed = false
+            for (entry in pending) {
+                val id = entry.dmId ?: continue
+                val cursor = runCatching {
+                    manager.query(DownloadManager.Query().setFilterById(id))
+                }.getOrNull() ?: continue
+                cursor.use {
+                    if (!it.moveToFirst()) return@use
+                    val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    val size = it.getLong(
+                        it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                    )
+                    val localUri = it.getString(
+                        it.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)
+                    )
+                    when (status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            DownloadStore.updateByDmId(
+                                id,
+                                DownloadStore.STATUS_COMPLETED,
+                                size,
+                                localUri
+                            )
+                            changed = true
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            DownloadStore.updateByDmId(
+                                id,
+                                DownloadStore.STATUS_FAILED,
+                                0L,
+                                null
+                            )
+                            changed = true
+                        }
+                    }
+                }
+            }
+            if (changed) {
+                runOnUiThread {
+                    if (isDownloadsOpen) renderDownloadsList()
+                }
+            }
+        }.start()
     }
 
     private fun openVpnSheet() {
