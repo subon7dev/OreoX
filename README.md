@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/oreox-icon.png" width="96" alt="OreoX Icon" />
+  <img src="assets/oreox-icon.png" width="88" alt="OreoX Icon" />
 </p>
 
 <h1 align="center">OreoX</h1>
@@ -8,15 +8,23 @@
   A lightweight, privacy-focused Android browser designed with a dark Liquid Glass interface, fast page loading, and built-in browsing protection.
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-black?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/License-MIT-black?style=flat-square" alt="MIT License" />
+  <a href="https://github.com/subon7dev/OreoX/releases">
+    <img src="https://img.shields.io/badge/Download-APK-22C55E?style=flat-square" alt="Download APK" />
+  </a>
+</p>
+
 ## Screenshots
 
 <table>
   <tr>
-    <td align="center"><img src="assets/screenshots/start-page.jpg" width="180" alt="Start Page" /><br/><sub><b>Start Page</b></sub></td>
-    <td align="center"><img src="assets/screenshots/search-suggestions.jpg" width="180" alt="Search &amp; Suggestions" /><br/><sub><b>Search &amp; Suggestions</b></sub></td>
-    <td align="center"><img src="assets/screenshots/tab-switcher.jpg" width="180" alt="Tab Switcher" /><br/><sub><b>Tab Switcher</b></sub></td>
-    <td align="center"><img src="assets/screenshots/settings.jpg" width="180" alt="Privacy Settings" /><br/><sub><b>Settings &amp; Privacy</b></sub></td>
-    <td align="center"><img src="assets/screenshots/vpn-shield.jpg" width="180" alt="VPN &amp; DNS Shield" /><br/><sub><b>VPN &amp; DNS Shield</b></sub></td>
+    <td align="center" valign="top" width="20%"><img src="assets/screenshots/start-page.jpg" width="100%" alt="Start" /><br/><sub><b>Start</b></sub></td>
+    <td align="center" valign="top" width="20%"><img src="assets/screenshots/search-suggestions.jpg" width="100%" alt="Search" /><br/><sub><b>Search</b></sub></td>
+    <td align="center" valign="top" width="20%"><img src="assets/screenshots/tab-switcher.jpg" width="100%" alt="Tabs" /><br/><sub><b>Tabs</b></sub></td>
+    <td align="center" valign="top" width="20%"><img src="assets/screenshots/settings.jpg" width="100%" alt="Settings" /><br/><sub><b>Settings</b></sub></td>
+    <td align="center" valign="top" width="20%"><img src="assets/screenshots/vpn-shield.jpg" width="100%" alt="VPN" /><br/><sub><b>VPN</b></sub></td>
   </tr>
 </table>
 
@@ -29,7 +37,7 @@
 
 ## Downloads
 
-Automated builds and release APKs are available on the [Releases](https://github.com/subon7dev/OreoX/releases) page and in the **Actions** tab.
+Pre-built APKs are available on the [Releases](https://github.com/subon7dev/OreoX/releases) page and in the **Actions** tab.
 
 ## License
 
