@@ -5,19 +5,24 @@ import android.app.Activity
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -28,6 +33,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -52,9 +58,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.oreox.browser.databinding.ActivityMainBinding
+import org.json.JSONObject
 import java.io.File
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
 
@@ -82,10 +91,19 @@ class MainActivity : AppCompatActivity() {
         val userAgent: String?,
         val contentDisposition: String?,
         val mimeType: String?,
-        val referer: String?
+        val referer: String?,
+        val sourceWebView: WebView? = null
+    )
+
+    private data class BlobTarget(
+        val file: File,
+        var mime: String?,
+        val suggestedName: String?,
+        var bytes: Long = 0
     )
 
     private var pendingDownload: PendingDownload? = null
+    private val blobTargets = ConcurrentHashMap<String, BlobTarget>()
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -116,6 +134,7 @@ class MainActivity : AppCompatActivity() {
         BlockingPreferences.init(this)
         BrowserPreferences.init(this)
         BookmarkStore.init(this)
+        cleanupStaleBlobDownloads()
         defaultUserAgent = WebSettings.getDefaultUserAgent(this)
 
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -134,6 +153,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    private fun cleanupStaleBlobDownloads() {
+        val dir = File(cacheDir, "blob-downloads")
+        val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        dir.listFiles()?.forEach { file ->
+            if (file.lastModified() < cutoff) file.delete()
+        }
+    }
 
     private fun applyEdgeToEdgeInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { _, insets ->
@@ -472,6 +499,40 @@ class MainActivity : AppCompatActivity() {
                 "OreoXScroll"
             )
 
+            addJavascriptInterface(
+                object {
+                    @JavascriptInterface
+                    fun append(token: String, base64Chunk: String) {
+                        appendBlobChunk(token, base64Chunk)
+                    }
+
+                    @JavascriptInterface
+                    fun finish(token: String, mime: String?) {
+                        finishBlobDownload(token, mime)
+                    }
+
+                    @JavascriptInterface
+                    fun fail(token: String, message: String?) {
+                        failBlobDownload(token, message)
+                    }
+
+                    @JavascriptInterface
+                    fun begin(url: String, suggestedName: String?) {
+                        runOnUiThread {
+                            requestDownload(
+                                url = url,
+                                userAgent = null,
+                                contentDisposition = suggestedName,
+                                mimeType = null,
+                                referer = this@apply.url,
+                                sourceWebView = this@apply
+                            )
+                        }
+                    }
+                },
+                "OreoXDownload"
+            )
+
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView?,
@@ -539,6 +600,7 @@ class MainActivity : AppCompatActivity() {
                         view?.evaluateJavascript(AdBlocker.COSMETIC_FILTER_JS, null)
                     }
                     view?.evaluateJavascript(SCROLL_OBSERVER_JS, null)
+                    view?.evaluateJavascript(BLOB_HELPER_JS, null)
                     if (tab == currentTab()) {
                         updateAddressPillDisplay()
                         updateNavButtonsState()
@@ -548,7 +610,14 @@ class MainActivity : AppCompatActivity() {
             }
 
             setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-                requestDownload(url, userAgent, contentDisposition, mimetype, this@apply.url)
+                requestDownload(
+                    url,
+                    userAgent,
+                    contentDisposition,
+                    mimetype,
+                    this@apply.url,
+                    this@apply
+                )
             }
 
             webChromeClient = object : WebChromeClient() {
@@ -1304,7 +1373,7 @@ class MainActivity : AppCompatActivity() {
     private fun versionName(): String {
         return runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.2.0" }
+        }.getOrNull().orEmpty().ifBlank { "1.3.1" }
     }
 
     private fun selectableItemBackground(): Drawable? {
@@ -1392,9 +1461,17 @@ class MainActivity : AppCompatActivity() {
         userAgent: String?,
         contentDisposition: String?,
         mimeType: String?,
-        referer: String?
+        referer: String?,
+        sourceWebView: WebView? = null
     ) {
-        val download = PendingDownload(url, userAgent, contentDisposition, mimeType, referer)
+        val download = PendingDownload(
+            url = url,
+            userAgent = userAgent,
+            contentDisposition = contentDisposition,
+            mimeType = mimeType,
+            referer = referer,
+            sourceWebView = sourceWebView
+        )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(
                 this,
@@ -1409,11 +1486,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun enqueueDownload(download: PendingDownload) {
-        if (!download.url.startsWith("http://") && !download.url.startsWith("https://")) {
-            Toast.makeText(this, "This link can't be downloaded", Toast.LENGTH_SHORT).show()
-            return
+        when {
+            download.url.startsWith("http://") || download.url.startsWith("https://") ->
+                enqueueHttpDownload(download)
+            download.url.startsWith("blob:") -> startBlobDownload(download)
+            download.url.startsWith("data:") -> saveDataUrl(download)
+            download.url.startsWith("content:") -> saveContentUri(download)
+            else -> Toast.makeText(
+                this,
+                "This link can't be downloaded",
+                Toast.LENGTH_SHORT
+            ).show()
         }
+    }
 
+    private fun enqueueHttpDownload(download: PendingDownload) {
         try {
             val guessed = URLUtil.guessFileName(
                 download.url,
@@ -1454,6 +1541,260 @@ class MainActivity : AppCompatActivity() {
                 "Download failed: ${t.message ?: "unknown error"}",
                 Toast.LENGTH_SHORT
             ).show()
+        }
+    }
+
+    /**
+     * Blob URLs are generated in-page (Google Flow, social apps, media editors) and
+     * cannot be handed to DownloadManager. We stream them through the page's fetch API
+     * into a temp file, then publish to the public Downloads collection.
+     */
+    private fun startBlobDownload(download: PendingDownload) {
+        val token = UUID.randomUUID().toString()
+        val dir = File(cacheDir, "blob-downloads").apply { mkdirs() }
+        val temp = File(dir, "blob-$token.tmp")
+        if (!runCatching { temp.createNewFile() }.getOrDefault(false)) {
+            Toast.makeText(this, "Couldn't prepare the download", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        blobTargets[token] = BlobTarget(
+            file = temp,
+            mime = download.mimeType,
+            suggestedName = download.contentDisposition
+        )
+
+        val webView = download.sourceWebView ?: currentTab()?.webView
+        if (webView == null) {
+            blobTargets.remove(token)?.file?.delete()
+            Toast.makeText(this, "Couldn't start the download", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        Toast.makeText(this, "Preparing download…", Toast.LENGTH_SHORT).show()
+        val script = "window.__oreoxStartBlob && window.__oreoxStartBlob(" +
+            "${JSONObject.quote(token)}, ${JSONObject.quote(download.url)});"
+        webView.evaluateJavascript(script, null)
+    }
+
+    private fun appendBlobChunk(token: String, base64Chunk: String) {
+        val target = blobTargets[token] ?: return
+        try {
+            val bytes = Base64.decode(base64Chunk, Base64.NO_WRAP)
+            synchronized(target) {
+                java.io.FileOutputStream(target.file, true).use { it.write(bytes) }
+                target.bytes += bytes.size
+            }
+        } catch (t: Throwable) {
+            failBlobDownload(token, t.message)
+        }
+    }
+
+    private fun finishBlobDownload(token: String, mime: String?) {
+        val target = blobTargets.remove(token) ?: return
+        try {
+            if (target.bytes <= 0L) {
+                target.file.delete()
+                runOnUiThread {
+                    Toast.makeText(this, "Download failed: empty file", Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+            if (!mime.isNullOrBlank()) target.mime = mime
+            val savedName = publishToDownloads(
+                target.file,
+                target.mime,
+                target.suggestedName
+            )
+            runOnUiThread {
+                Toast.makeText(this, "Saved $savedName to Downloads", Toast.LENGTH_LONG).show()
+            }
+        } catch (t: Throwable) {
+            target.file.delete()
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    "Download failed: ${t.message ?: "unknown error"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun failBlobDownload(token: String, message: String?) {
+        val target = blobTargets.remove(token) ?: return
+        target.file.delete()
+        runOnUiThread {
+            Toast.makeText(
+                this,
+                "Download failed: ${message?.takeIf { it.isNotBlank() } ?: "link expired"}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun saveDataUrl(download: PendingDownload) {
+        Thread {
+            var temp: File? = null
+            try {
+                val url = download.url
+                val comma = url.indexOf(',')
+                require(comma > 5) { "Malformed data link" }
+                val meta = url.substring(5, comma)
+                val isBase64 = meta.contains("base64", ignoreCase = true)
+                val mime = meta.substringBefore(';').ifBlank {
+                    download.mimeType ?: "application/octet-stream"
+                }
+                val payload = url.substring(comma + 1)
+                val bytes = if (isBase64) {
+                    Base64.decode(payload, Base64.DEFAULT)
+                } else {
+                    URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
+                }
+
+                val dir = File(cacheDir, "blob-downloads").apply { mkdirs() }
+                val tempFile = File(dir, "data-${System.currentTimeMillis()}.tmp").apply {
+                    writeBytes(bytes)
+                }
+                temp = tempFile
+                val savedName = publishToDownloads(
+                    tempFile,
+                    mime,
+                    download.contentDisposition
+                )
+                runOnUiThread {
+                    Toast.makeText(this, "Saved $savedName to Downloads", Toast.LENGTH_LONG).show()
+                }
+            } catch (t: Throwable) {
+                temp?.delete()
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        "Download failed: ${t.message ?: "unknown error"}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun saveContentUri(download: PendingDownload) {
+        Thread {
+            var temp: File? = null
+            try {
+                val uri = Uri.parse(download.url)
+                val resolver = applicationContext.contentResolver
+                val mime = resolver.getType(uri) ?: download.mimeType
+                var displayName = download.contentDisposition
+                resolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        displayName = cursor.getString(0)
+                    }
+                }
+
+                val dir = File(cacheDir, "blob-downloads").apply { mkdirs() }
+                val tempFile = File(dir, "content-${System.currentTimeMillis()}.tmp")
+                temp = tempFile
+                resolver.openInputStream(uri)?.use { input ->
+                    tempFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Couldn't open this file")
+
+                val savedName = publishToDownloads(tempFile, mime, displayName)
+                runOnUiThread {
+                    Toast.makeText(this, "Saved $savedName to Downloads", Toast.LENGTH_LONG).show()
+                }
+            } catch (t: Throwable) {
+                temp?.delete()
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        "Download failed: ${t.message ?: "unknown error"}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun publishToDownloads(
+        temp: File,
+        mimeType: String?,
+        suggestedName: String?
+    ): String {
+        val finalMime = mimeType
+            ?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+            ?: "application/octet-stream"
+        val fileName = uniqueDownloadName(downloadFileName(suggestedName, finalMime))
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = applicationContext.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, finalMime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Couldn't create the download entry")
+            try {
+                resolver.openOutputStream(uri)?.use { output ->
+                    temp.inputStream().use { input -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Couldn't write the download file")
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (t: Throwable) {
+                resolver.delete(uri, null, null)
+                throw t
+            }
+        } else {
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!dir.exists()) dir.mkdirs()
+            val destination = File(dir, fileName)
+            temp.inputStream().use { input ->
+                destination.outputStream().use { output -> input.copyTo(output) }
+            }
+            MediaScannerConnection.scanFile(
+                applicationContext,
+                arrayOf(destination.absolutePath),
+                arrayOf(finalMime),
+                null
+            )
+        }
+
+        temp.delete()
+        return fileName
+    }
+
+    private fun downloadFileName(suggested: String?, mimeType: String): String {
+        val extension = MimeTypeMap.getSingleton()
+            .getExtensionFromMimeType(mimeType)
+            ?.takeIf { it.isNotBlank() }
+            ?: "bin"
+
+        val candidate = when {
+            suggested.isNullOrBlank() -> null
+            suggested.contains("filename=", ignoreCase = true) -> URLUtil.guessFileName(
+                "https://oreox.local/",
+                suggested,
+                mimeType
+            ).takeIf { it != "downloadfile" }
+            else -> suggested
+        }
+
+        val name = candidate?.takeIf { it.isNotBlank() }
+            ?: "OreoX-${System.currentTimeMillis()}.$extension"
+        val safe = name.replace('/', '_').replace('\\', '_').trim()
+        return if (safe.substringAfterLast('.', "").isBlank()) {
+            "$safe.$extension"
+        } else {
+            safe
         }
     }
 
@@ -1536,6 +1877,8 @@ class MainActivity : AppCompatActivity() {
             tab.webView.destroy()
         }
         tabs.clear()
+        blobTargets.values.forEach { it.file.delete() }
+        blobTargets.clear()
         super.onDestroy()
     }
 
@@ -1564,6 +1907,56 @@ class MainActivity : AppCompatActivity() {
                 window.requestAnimationFrame(report);
               }, { passive: true });
               report();
+            })();
+        """
+
+        private const val BLOB_HELPER_JS = """
+            (function() {
+              window.__oreoxStartBlob = function(token, url) {
+                if (!window.fetch || !window.btoa || !window.OreoXDownload) {
+                  if (window.OreoXDownload) window.OreoXDownload.fail(token, 'Blob API unavailable');
+                  return;
+                }
+                fetch(url).then(function(response) {
+                  if (!response.ok) throw new Error('HTTP ' + response.status);
+                  return response.blob();
+                }).then(function(blob) {
+                  if (!blob.stream) throw new Error('Stream API unavailable');
+                  var reader = blob.stream().getReader();
+                  function pump() {
+                    return reader.read().then(function(result) {
+                      if (result.done) {
+                        window.OreoXDownload.finish(token, blob.type || '');
+                        return;
+                      }
+                      var bytes = result.value;
+                      var binary = '';
+                      var step = 0x8000;
+                      for (var i = 0; i < bytes.length; i += step) {
+                        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+                      }
+                      window.OreoXDownload.append(token, window.btoa(binary));
+                      return pump();
+                    });
+                  }
+                  return pump();
+                }).catch(function(error) {
+                  if (window.OreoXDownload) window.OreoXDownload.fail(token, String(error));
+                });
+              };
+
+              document.addEventListener('click', function(event) {
+                var node = event.target;
+                while (node && node.tagName !== 'A') node = node.parentElement;
+                if (!node || !node.hasAttribute('download')) return;
+                var href = node.getAttribute('href') || '';
+                if (href.indexOf('blob:') !== 0 && href.indexOf('data:') !== 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (window.OreoXDownload) {
+                  window.OreoXDownload.begin(node.href, node.getAttribute('download') || '');
+                }
+              }, true);
             })();
         """
     }
