@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.text.Editable
@@ -30,6 +31,7 @@ import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.MarginLayoutParams
@@ -94,6 +96,11 @@ class MainActivity : AppCompatActivity() {
     private var isBottomBarHidden = false
     private var scrollDirectionAccum = 0
     private var lastPageScrollY = 0
+    private var lastBridgeReportAt = 0L
+    private var isImeVisible = false
+    private var webTouchStartY = 0f
+    private var webTouchStartAt = 0L
+    private var webTouchMoved = false
     private lateinit var defaultUserAgent: String
 
     private data class PendingDownload(
@@ -213,6 +220,11 @@ class MainActivity : AppCompatActivity() {
                 0,
                 systemBars.bottom + dp(40)
             )
+            val imeVisible = ime.bottom > 0
+            if (imeVisible != isImeVisible) {
+                isImeVisible = imeVisible
+                if (imeVisible) showBottomBar()
+            }
             binding.downloadsTopBar.setPadding(
                 dp(20),
                 systemBars.top + dp(10),
@@ -486,10 +498,21 @@ class MainActivity : AppCompatActivity() {
     private inner class SafariWebView(context: Context) : WebView(context) {
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
             super.onScrollChanged(l, t, oldl, oldt)
-            if (this == currentTab()?.webView) {
-                handleScrollPosition(t)
+            if (this != currentTab()?.webView) return
+            // The JS bridge is more accurate; only fall back to native scroll values
+            // when the page has not reported anything recently (e.g. JS blocked).
+            val bridgeFresh = android.os.SystemClock.uptimeMillis() - lastBridgeReportAt < 1200L
+            if (!bridgeFresh) {
+                handleScrollPosition(t, isWebViewAtBottom(this))
             }
         }
+    }
+
+    private fun isWebViewAtBottom(view: WebView): Boolean {
+        val scale = view.scale.takeIf { it > 0f } ?: 1f
+        val contentPx = (view.contentHeight * scale).toInt()
+        if (contentPx <= 0) return true
+        return view.scrollY + view.height >= contentPx - dp(4)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -514,16 +537,44 @@ class MainActivity : AppCompatActivity() {
             addJavascriptInterface(
                 object {
                     @JavascriptInterface
-                    fun onScroll(y: Int) {
+                    fun onScroll(y: Int, atBottom: Boolean) {
+                        lastBridgeReportAt = android.os.SystemClock.uptimeMillis()
                         runOnUiThread {
                             if (this@apply == currentTab()?.webView) {
-                                handleScrollPosition(y)
+                                handleScrollPosition(y, atBottom)
                             }
                         }
                     }
                 },
                 "OreoXScroll"
             )
+
+            setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        webTouchStartY = event.rawY
+                        webTouchStartAt = SystemClock.uptimeMillis()
+                        webTouchMoved = false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (Math.abs(event.rawY - webTouchStartY) > dp(8)) {
+                            webTouchMoved = true
+                        }
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        // iOS Safari brings the toolbar back on a simple tap.
+                        val quickTap = SystemClock.uptimeMillis() - webTouchStartAt < 280L
+                        if (isBottomBarHidden && !webTouchMoved && quickTap &&
+                            !isEditingAddress && !isTabSwitcherOpen &&
+                            !isSettingsOpen && !isDownloadsOpen
+                        ) {
+                            showBottomBar()
+                        }
+                    }
+                    MotionEvent.ACTION_CANCEL -> webTouchMoved = true
+                }
+                false
+            }
 
             addJavascriptInterface(
                 object {
@@ -611,6 +662,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (tab == currentTab()) {
                         lastPageScrollY = 0
+                        lastBridgeReportAt = 0L
                         updateAddressPillDisplay()
                         updateNavButtonsState()
                     }
@@ -689,6 +741,7 @@ class MainActivity : AppCompatActivity() {
         activeTabIndex = index
         val tab = tabs[index]
         lastPageScrollY = 0
+        lastBridgeReportAt = 0L
         binding.webViewContainer.removeAllViews()
         binding.webViewContainer.addView(tab.webView)
 
@@ -1399,7 +1452,7 @@ class MainActivity : AppCompatActivity() {
     private fun versionName(): String {
         return runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.3.2" }
+        }.getOrNull().orEmpty().ifBlank { "1.3.3" }
     }
 
     private fun selectableItemBackground(): Drawable? {
@@ -1416,33 +1469,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleScrollPosition(scrollY: Int) {
+    private fun handleScrollPosition(scrollY: Int, atBottom: Boolean) {
         val previous = lastPageScrollY
         lastPageScrollY = scrollY
-        handleWebViewScroll(scrollY, previous)
+        handleWebViewScroll(scrollY, previous, atBottom)
     }
 
-    private fun handleWebViewScroll(scrollY: Int, oldScrollY: Int) {
+    private fun handleWebViewScroll(scrollY: Int, oldScrollY: Int, atBottom: Boolean) {
         if (isEditingAddress || isTabSwitcherOpen || isSettingsOpen || isDownloadsOpen) return
+        if (isImeVisible) return
         val tab = currentTab() ?: return
         if (tab.currentUrl.isBlank()) return
 
-        if (scrollY <= dp(6)) {
+        // Safari keeps the toolbar visible at the very top (incl. rubber-band)
+        // and brings it back when the page bottoms out.
+        if (scrollY <= dp(4) || atBottom) {
             scrollDirectionAccum = 0
             showBottomBar()
             return
         }
 
         val delta = scrollY - oldScrollY
-        if (delta > 0) {
-            scrollDirectionAccum = (scrollDirectionAccum + delta).coerceAtLeast(0)
-            if (!isBottomBarHidden && scrollDirectionAccum > dp(48) && scrollY > dp(48)) {
-                hideBottomBar()
+        when {
+            delta > 0 -> {
+                // Scrolling down collapses the toolbar after a short gesture.
+                scrollDirectionAccum = (scrollDirectionAccum + delta).coerceAtLeast(0)
+                if (!isBottomBarHidden &&
+                    scrollDirectionAccum >= dp(32) &&
+                    scrollY > dp(32)
+                ) {
+                    hideBottomBar()
+                }
             }
-        } else if (delta < 0) {
-            scrollDirectionAccum = (scrollDirectionAccum + delta).coerceAtMost(0)
-            if (isBottomBarHidden && scrollDirectionAccum < -dp(12)) {
-                showBottomBar()
+            delta < 0 -> {
+                // Safari reveals the toolbar on the smallest upward movement.
+                scrollDirectionAccum = 0
+                if (isBottomBarHidden) showBottomBar()
             }
         }
     }
@@ -1451,14 +1513,18 @@ class MainActivity : AppCompatActivity() {
         if (isBottomBarHidden) return
         isBottomBarHidden = true
         scrollDirectionAccum = 0
-        val duration = if (ThemeTokens.isReducedMotion(this)) 0L else 260L
-        val offset = binding.floatingBottomBar.height + dp(56)
-        binding.floatingBottomBar.animate()
+        val duration = if (ThemeTokens.isReducedMotion(this)) 0L else 240L
+        val bar = binding.floatingBottomBar
+        val bottomMargin = (bar.layoutParams as MarginLayoutParams).bottomMargin
+        val offset = (if (bar.height > 0) bar.height else dp(56)) + bottomMargin + dp(4)
+        bar.animate().cancel()
+        bar.animate()
             .translationY(offset.toFloat())
-            .alpha(0f)
             .setDuration(duration)
             .setInterpolator(ThemeTokens.STANDARD_EASE)
             .start()
+        binding.bottomBarGradientScrim.animate()
+            .cancel()
         binding.bottomBarGradientScrim.animate()
             .alpha(0f)
             .setDuration(duration)
@@ -1469,13 +1535,16 @@ class MainActivity : AppCompatActivity() {
         if (!isBottomBarHidden && binding.floatingBottomBar.translationY == 0f) return
         isBottomBarHidden = false
         scrollDirectionAccum = 0
-        val duration = if (!animate || ThemeTokens.isReducedMotion(this)) 0L else 260L
-        binding.floatingBottomBar.animate()
+        val duration = if (!animate || ThemeTokens.isReducedMotion(this)) 0L else 250L
+        val bar = binding.floatingBottomBar
+        bar.animate().cancel()
+        bar.animate()
             .translationY(0f)
-            .alpha(1f)
             .setDuration(duration)
-            .setInterpolator(ThemeTokens.STANDARD_EASE)
+            .setInterpolator(ThemeTokens.SPRING_EASE)
             .start()
+        binding.bottomBarGradientScrim.animate()
+            .cancel()
         binding.bottomBarGradientScrim.animate()
             .alpha(1f)
             .setDuration(duration)
@@ -2440,21 +2509,34 @@ class MainActivity : AppCompatActivity() {
             (function() {
               if (window.__oreoxScrollBridge) return;
               window.__oreoxScrollBridge = true;
-              var last = -1;
+              var lastY = -1;
+              var lastBottom = false;
               function report() {
+                var doc = document.documentElement;
+                var body = document.body;
                 var y = Math.max(0, Math.round(
                   window.scrollY ||
-                  document.documentElement.scrollTop ||
-                  document.body.scrollTop || 0
+                  doc.scrollTop ||
+                  (body ? body.scrollTop : 0) || 0
                 ));
-                if (y !== last) {
-                  last = y;
-                  if (window.OreoXScroll) window.OreoXScroll.onScroll(y);
+                var scrollHeight = Math.max(
+                  doc.scrollHeight,
+                  body ? body.scrollHeight : 0
+                );
+                var viewport = window.innerHeight || doc.clientHeight || 0;
+                var maxScroll = Math.max(0, scrollHeight - viewport);
+                var atBottom = y >= maxScroll - 2;
+                if (y !== lastY || atBottom !== lastBottom) {
+                  lastY = y;
+                  lastBottom = atBottom;
+                  if (window.OreoXScroll) window.OreoXScroll.onScroll(y, atBottom);
                 }
               }
               window.addEventListener('scroll', function() {
                 window.requestAnimationFrame(report);
               }, { passive: true });
+              window.addEventListener('resize', report, { passive: true });
+              window.addEventListener('pageshow', report, { passive: true });
               report();
             })();
         """
