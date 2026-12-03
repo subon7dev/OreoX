@@ -10,7 +10,8 @@
 
 ## Highlights
 
-- **iOS Safari-inspired UI** — Floating glass address bar, Safari start page with real favorites, tab overview cards, action sheets and an iOS Settings-style screen.
+- **iOS Safari-inspired UI** — Liquid glass address bar that slides away while scrolling, Safari start page with real favorites, tab overview cards, action sheets and an iOS Settings-style screen.
+- **Built-in Downloads** — Download files straight to your Downloads folder with progress notifications, cookie-aware requests and a quick Downloads shortcut.
 - **Built-in Protection** — Blocks intrusive ads, trackers, and unwanted popups with real-time controls and session statistics.
 - **Privacy Shield** — Integrated DNS privacy mode and support for public VPN relay configurations.
 - **Lightweight Architecture** — Fast startup, low memory footprint, and smooth multi-tab browsing for Android 8.0+.

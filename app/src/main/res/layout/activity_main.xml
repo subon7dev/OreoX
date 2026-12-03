@@ -670,6 +670,63 @@
                         android:layout_marginStart="16dp"
                         android:layout_marginTop="24dp"
                         android:layout_marginBottom="7dp"
+                        android:text="Browsing"
+                        android:textAppearance="@style/TextAppearance.OreoX.SectionHeader" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_ios_group"
+                        android:clipToOutline="true"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/rowDownloads"
+                            android:layout_width="match_parent"
+                            android:layout_height="52dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_safari_download"
+                                app:tint="@color/ios_blue" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:text="Downloads"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Downloads folder"
+                                android:textColor="@color/oreo_text_muted"
+                                android:textSize="15sp" />
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_marginStart="7dp"
+                                android:src="@drawable/ic_safari_chevron_right"
+                                app:tint="@color/oreo_text_muted" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="24dp"
+                        android:layout_marginBottom="7dp"
                         android:text="Privacy &amp; Security"
                         android:textAppearance="@style/TextAppearance.OreoX.SectionHeader" />
 

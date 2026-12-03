@@ -2,15 +2,20 @@ package com.oreox.browser
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
@@ -21,6 +26,9 @@ import android.view.ViewGroup
 import android.view.ViewGroup.MarginLayoutParams
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -44,6 +52,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.oreox.browser.databinding.ActivityMainBinding
+import java.io.File
 import java.net.URLEncoder
 import java.util.UUID
 
@@ -63,7 +72,32 @@ class MainActivity : AppCompatActivity() {
     private var isEditingAddress = false
     private var isTabSwitcherOpen = false
     private var isSettingsOpen = false
+    private var isBottomBarHidden = false
+    private var scrollDirectionAccum = 0
+    private var lastPageScrollY = 0
     private lateinit var defaultUserAgent: String
+
+    private data class PendingDownload(
+        val url: String,
+        val userAgent: String?,
+        val contentDisposition: String?,
+        val mimeType: String?,
+        val referer: String?
+    )
+
+    private var pendingDownload: PendingDownload? = null
+
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingDownload
+        pendingDownload = null
+        if (granted && pending != null) {
+            enqueueDownload(pending)
+        } else {
+            Toast.makeText(this, "Storage permission needed to save downloads", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -362,6 +396,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.rowSearchEngine.setOnClickListener { showSearchEnginePicker() }
+        binding.rowDownloads.setOnClickListener { openDownloads() }
         binding.btnResetStats.setOnClickListener { confirmResetStatistics() }
         binding.rowVpnShield.setOnClickListener { openVpnSheet() }
         binding.rowVpnServers.setOnClickListener { openVpnSheet() }
@@ -395,9 +430,18 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private inner class SafariWebView(context: Context) : WebView(context) {
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            if (this == currentTab()?.webView) {
+                handleScrollPosition(t)
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebViewForTab(): WebView {
-        return WebView(this).apply {
+        return SafariWebView(this).apply {
             setBackgroundColor(ThemeTokens.BG_BLACK)
             settings.apply {
                 javaScriptEnabled = true
@@ -413,6 +457,20 @@ class MainActivity : AppCompatActivity() {
                 safeBrowsingEnabled = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             }
+
+            addJavascriptInterface(
+                object {
+                    @JavascriptInterface
+                    fun onScroll(y: Int) {
+                        runOnUiThread {
+                            if (this@apply == currentTab()?.webView) {
+                                handleScrollPosition(y)
+                            }
+                        }
+                    }
+                },
+                "OreoXScroll"
+            )
 
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
@@ -465,6 +523,7 @@ class MainActivity : AppCompatActivity() {
                         tab.currentUrl = url
                     }
                     if (tab == currentTab()) {
+                        lastPageScrollY = 0
                         updateAddressPillDisplay()
                         updateNavButtonsState()
                     }
@@ -479,12 +538,17 @@ class MainActivity : AppCompatActivity() {
                     if (BlockingPreferences.cosmeticFilteringEnabled) {
                         view?.evaluateJavascript(AdBlocker.COSMETIC_FILTER_JS, null)
                     }
+                    view?.evaluateJavascript(SCROLL_OBSERVER_JS, null)
                     if (tab == currentTab()) {
                         updateAddressPillDisplay()
                         updateNavButtonsState()
                     }
                     if (isTabSwitcherOpen) populateTabSwitcherGrid()
                 }
+            }
+
+            setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+                requestDownload(url, userAgent, contentDisposition, mimetype, this@apply.url)
             }
 
             webChromeClient = object : WebChromeClient() {
@@ -529,6 +593,7 @@ class MainActivity : AppCompatActivity() {
         if (index !in tabs.indices) return
         activeTabIndex = index
         val tab = tabs[index]
+        lastPageScrollY = 0
         binding.webViewContainer.removeAllViews()
         binding.webViewContainer.addView(tab.webView)
 
@@ -626,6 +691,8 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnForward.isEnabled = canForward
         binding.ivForward.alpha = if (canForward) 1f else 0.3f
+
+        if (isBottomBarHidden) showBottomBar()
     }
 
     private fun updatePillProgress(progress: Int) {
@@ -644,6 +711,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun enterAddressEditMode() {
         isEditingAddress = true
+        showBottomBar(animate = false)
         binding.addressPillGlass.setBackgroundResource(R.drawable.bg_ios_address_focus)
         binding.addressDisplayRow.visibility = View.GONE
         binding.etAddressEdit.visibility = View.VISIBLE
@@ -814,6 +882,7 @@ class MainActivity : AppCompatActivity() {
     private fun openTabSwitcher() {
         if (isEditingAddress) exitAddressEditMode()
         isTabSwitcherOpen = true
+        showBottomBar(animate = false)
         populateTabSwitcherGrid()
 
         val duration = if (ThemeTokens.isReducedMotion(this)) 0L
@@ -1004,6 +1073,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openSettings(scrollToPrivacy: Boolean = false) {
         isSettingsOpen = true
+        showBottomBar(animate = false)
         updateSettingsUi()
         binding.settingsOverlay.visibility = View.VISIBLE
         if (ThemeTokens.isReducedMotion(this)) {
@@ -1172,6 +1242,10 @@ class MainActivity : AppCompatActivity() {
             ) { openShareSheet() }
         }
         actions += SafariActionSheet.Action(
+            label = "Downloads",
+            iconRes = R.drawable.ic_safari_download
+        ) { openDownloads() }
+        actions += SafariActionSheet.Action(
             label = "Settings",
             iconRes = R.drawable.ic_safari_gear,
             tint = ThemeTokens.TEXT_PRIMARY
@@ -1247,6 +1321,167 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun handleScrollPosition(scrollY: Int) {
+        val previous = lastPageScrollY
+        lastPageScrollY = scrollY
+        handleWebViewScroll(scrollY, previous)
+    }
+
+    private fun handleWebViewScroll(scrollY: Int, oldScrollY: Int) {
+        if (isEditingAddress || isTabSwitcherOpen || isSettingsOpen) return
+        val tab = currentTab() ?: return
+        if (tab.currentUrl.isBlank()) return
+
+        if (scrollY <= dp(6)) {
+            scrollDirectionAccum = 0
+            showBottomBar()
+            return
+        }
+
+        val delta = scrollY - oldScrollY
+        if (delta > 0) {
+            scrollDirectionAccum = (scrollDirectionAccum + delta).coerceAtLeast(0)
+            if (!isBottomBarHidden && scrollDirectionAccum > dp(48) && scrollY > dp(48)) {
+                hideBottomBar()
+            }
+        } else if (delta < 0) {
+            scrollDirectionAccum = (scrollDirectionAccum + delta).coerceAtMost(0)
+            if (isBottomBarHidden && scrollDirectionAccum < -dp(12)) {
+                showBottomBar()
+            }
+        }
+    }
+
+    private fun hideBottomBar() {
+        if (isBottomBarHidden) return
+        isBottomBarHidden = true
+        scrollDirectionAccum = 0
+        val duration = if (ThemeTokens.isReducedMotion(this)) 0L else 260L
+        val offset = binding.floatingBottomBar.height + dp(56)
+        binding.floatingBottomBar.animate()
+            .translationY(offset.toFloat())
+            .alpha(0f)
+            .setDuration(duration)
+            .setInterpolator(ThemeTokens.STANDARD_EASE)
+            .start()
+        binding.bottomBarGradientScrim.animate()
+            .alpha(0f)
+            .setDuration(duration)
+            .start()
+    }
+
+    private fun showBottomBar(animate: Boolean = true) {
+        if (!isBottomBarHidden && binding.floatingBottomBar.translationY == 0f) return
+        isBottomBarHidden = false
+        scrollDirectionAccum = 0
+        val duration = if (!animate || ThemeTokens.isReducedMotion(this)) 0L else 260L
+        binding.floatingBottomBar.animate()
+            .translationY(0f)
+            .alpha(1f)
+            .setDuration(duration)
+            .setInterpolator(ThemeTokens.STANDARD_EASE)
+            .start()
+        binding.bottomBarGradientScrim.animate()
+            .alpha(1f)
+            .setDuration(duration)
+            .start()
+    }
+
+    private fun requestDownload(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?,
+        referer: String?
+    ) {
+        val download = PendingDownload(url, userAgent, contentDisposition, mimeType, referer)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDownload = download
+            storagePermissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
+        enqueueDownload(download)
+    }
+
+    private fun enqueueDownload(download: PendingDownload) {
+        if (!download.url.startsWith("http://") && !download.url.startsWith("https://")) {
+            Toast.makeText(this, "This link can't be downloaded", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        try {
+            val guessed = URLUtil.guessFileName(
+                download.url,
+                download.contentDisposition,
+                download.mimeType
+            )
+            val fileName = uniqueDownloadName(
+                guessed.ifBlank { "oreox-download-${System.currentTimeMillis()}" }
+            )
+
+            val request = DownloadManager.Request(Uri.parse(download.url)).apply {
+                setTitle(fileName)
+                setDescription("Saving to Downloads")
+                setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                )
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                download.mimeType?.takeIf { it.isNotBlank() }?.let { setMimeType(it) }
+                download.userAgent?.takeIf { it.isNotBlank() }?.let {
+                    addRequestHeader("User-Agent", it)
+                }
+                download.referer?.takeIf { it.isNotBlank() }?.let {
+                    addRequestHeader("Referer", it)
+                }
+                CookieManager.getInstance().getCookie(download.url)?.let {
+                    addRequestHeader("Cookie", it)
+                }
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(false)
+            }
+
+            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            manager.enqueue(request)
+            Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            Toast.makeText(
+                this,
+                "Download failed: ${t.message ?: "unknown error"}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun uniqueDownloadName(raw: String): String {
+        val safe = raw
+            .replace('/', '_')
+            .replace('\\', '_')
+            .trim()
+            .ifBlank { "oreox-download" }
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!File(dir, safe).exists()) return safe
+
+        val dot = safe.lastIndexOf('.')
+        val base = if (dot > 0) safe.substring(0, dot) else safe
+        val ext = if (dot > 0) safe.substring(dot) else ""
+        var index = 1
+        while (File(dir, "$base ($index)$ext").exists()) index++
+        return "$base ($index)$ext"
+    }
+
+    private fun openDownloads() {
+        val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
+        runCatching { startActivity(intent) }
+            .onFailure {
+                Toast.makeText(this, "No downloads app found", Toast.LENGTH_SHORT).show()
+            }
+    }
+
     private fun openVpnSheet() {
         VpnBottomSheet { enable ->
             if (enable) requestAndStartVpn() else stopVpnService()
@@ -1308,5 +1543,28 @@ class MainActivity : AppCompatActivity() {
         private const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 " +
                 "(KHTML, like Gecko) Version/17.4 Safari/605.1.15"
+
+        private const val SCROLL_OBSERVER_JS = """
+            (function() {
+              if (window.__oreoxScrollBridge) return;
+              window.__oreoxScrollBridge = true;
+              var last = -1;
+              function report() {
+                var y = Math.max(0, Math.round(
+                  window.scrollY ||
+                  document.documentElement.scrollTop ||
+                  document.body.scrollTop || 0
+                ));
+                if (y !== last) {
+                  last = y;
+                  if (window.OreoXScroll) window.OreoXScroll.onScroll(y);
+                }
+              }
+              window.addEventListener('scroll', function() {
+                window.requestAnimationFrame(report);
+              }, { passive: true });
+              report();
+            })();
+        """
     }
 }
