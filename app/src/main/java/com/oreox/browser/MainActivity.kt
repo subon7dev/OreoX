@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
                 0,
                 sys.top,
                 0,
-                navBottom + (74 * density).toInt()
+                navBottom
             )
             binding.floatingBottomBar.updateLayoutParams<MarginLayoutParams> {
                 bottomMargin = navBottom + (12 * density).toInt()

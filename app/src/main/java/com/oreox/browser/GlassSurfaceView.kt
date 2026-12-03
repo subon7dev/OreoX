@@ -72,18 +72,7 @@ open class GlassSurfaceView @JvmOverloads constructor(
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1f * density
-        color = ThemeTokens.GLASS_BORDER_INNER
-    }
-    private val topEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.5f * density
-        color = ThemeTokens.GLASS_BORDER_TOP
-    }
-    private val bottomEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1f * density
-        color = ThemeTokens.GLASS_BORDER_BOTTOM
+        strokeWidth = 1.15f * density
     }
     private val focusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -180,35 +169,26 @@ open class GlassSurfaceView @JvmOverloads constructor(
             canvas.drawCircle(pointerX, pointerY, specRadius, specularPaint)
         }
 
-        // 3. Top bright inner edge (~60% white) + faint bottom inner edge
-        val insetTop = 0.75f * density
-        canvas.drawLine(
-            radius * 0.45f,
-            insetTop,
-            w - radius * 0.45f,
-            insetTop,
-            topEdgePaint
-        )
-        val insetBottom = h - 0.75f * density
-        canvas.drawLine(
-            radius * 0.45f,
-            insetBottom,
-            w - radius * 0.45f,
-            insetBottom,
-            bottomEdgePaint
-        )
-
         canvas.restoreToCount(save)
 
-        // 4. 1px inner border (18% white) or 1.5px white focus ring
+        // 3. Curved iOS 26 Liquid Glass rim: bright top highlight fading smoothly around corners
         val halfStroke = 0.75f * density
         rect.set(halfStroke, halfStroke, w - halfStroke, h - halfStroke)
-        canvas.drawRoundRect(
-            rect,
-            radius,
-            radius,
-            if (isFocusRingActive) focusPaint else borderPaint
-        )
+        if (isFocusRingActive) {
+            canvas.drawRoundRect(rect, radius, radius, focusPaint)
+        } else {
+            borderPaint.shader = LinearGradient(
+                0f, 0f, 0f, h,
+                intArrayOf(
+                    ThemeTokens.GLASS_BORDER_TOP,
+                    ThemeTokens.GLASS_BORDER_INNER,
+                    ThemeTokens.GLASS_BORDER_BOTTOM
+                ),
+                floatArrayOf(0f, 0.35f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(rect, radius, radius, borderPaint)
+        }
 
         super.onDraw(canvas)
     }
