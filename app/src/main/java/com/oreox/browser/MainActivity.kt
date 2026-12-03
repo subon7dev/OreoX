@@ -2610,8 +2610,9 @@ class MainActivity : AppCompatActivity() {
               function editableTarget(t) {
                 if (!t || !t.tagName) return false;
                 var tag = t.tagName.toLowerCase();
+                var role = t.getAttribute ? t.getAttribute('role') : null;
                 return tag === 'input' || tag === 'textarea' || tag === 'select' ||
-                  t.isContentEditable === true;
+                  t.isContentEditable === true || role === 'textbox';
               }
               document.addEventListener('focusin', function(e) {
                 if (editableTarget(e.target) && window.OreoXScroll) {
