@@ -130,15 +130,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun configureGlassSurfaces() {
         binding.btnBackGlass.isPill = true
+        binding.btnBackGlass.frostedDarkBase = true
         binding.btnForwardGlass.isPill = true
+        binding.btnForwardGlass.frostedDarkBase = true
         binding.addressPillGlass.isPill = true
+        binding.addressPillGlass.frostedDarkBase = true
         binding.btnTabsGlass.isPill = true
+        binding.btnTabsGlass.frostedDarkBase = true
         binding.btnNewTabGlass.isPill = true
+        binding.btnNewTabGlass.frostedDarkBase = true
         binding.btnDoneTabsGlass.isPill = true
+        binding.btnDoneTabsGlass.frostedDarkBase = true
 
         binding.cardPrivacyReport.cornerRadiusDp = 26f
         binding.cardVpnShield.cornerRadiusDp = 26f
-        binding.suggestionsPanel.cornerRadiusDp = 26f
+        binding.suggestionsPanel.cornerRadiusDp = 24f
+        binding.suggestionsPanel.frostedDarkBase = true
+        binding.suggestionsPanel.pressable = false
         binding.chipPrivacyIcon.cornerRadiusDp = 12f
         binding.chipPrivacyIcon.pressable = false
         binding.chipVpnIcon.cornerRadiusDp = 12f
@@ -220,6 +228,16 @@ class MainActivity : AppCompatActivity() {
 
         binding.addressPillGlass.setOnClickListener {
             if (!isEditingAddress) enterAddressEditMode()
+        }
+        binding.editBackdropScrim.setOnClickListener {
+            if (isEditingAddress) exitAddressEditMode()
+        }
+        binding.btnClearAddress.setOnClickListener {
+            if (binding.etAddressEdit.text.isNotEmpty()) {
+                binding.etAddressEdit.setText("")
+            } else {
+                exitAddressEditMode()
+            }
         }
 
         binding.etAddressEdit.setOnEditorActionListener { _, actionId, event ->
@@ -519,6 +537,7 @@ class MainActivity : AppCompatActivity() {
         binding.addressPillGlass.isFocusRingActive = true
         binding.tvAddressDisplay.visibility = View.GONE
         binding.btnShieldQuick.visibility = View.GONE
+        binding.btnClearAddress.visibility = View.VISIBLE
         binding.etAddressEdit.visibility = View.VISIBLE
         binding.etAddressEdit.setText(currentTab()?.currentUrl.orEmpty())
         binding.etAddressEdit.requestFocus()
@@ -530,6 +549,14 @@ class MainActivity : AppCompatActivity() {
             v.animate().alpha(0f).scaleX(0.5f).scaleY(0.5f).setDuration(dur).withEndAction {
                 v.visibility = View.GONE
             }.start()
+        }
+
+        binding.editBackdropScrim.visibility = View.VISIBLE
+        if (!ThemeTokens.isReducedMotion(this)) {
+            binding.editBackdropScrim.alpha = 0f
+            binding.editBackdropScrim.animate().alpha(1f).setDuration(220L).start()
+            binding.pageViewport.animate().scaleX(0.95f).scaleY(0.95f).alpha(0.25f)
+                .setDuration(260L).setInterpolator(ThemeTokens.STANDARD_EASE).start()
         }
 
         showKeyboard(binding.etAddressEdit)
@@ -551,10 +578,21 @@ class MainActivity : AppCompatActivity() {
         isEditingAddress = false
         binding.addressPillGlass.isFocusRingActive = false
         binding.etAddressEdit.visibility = View.GONE
+        binding.btnClearAddress.visibility = View.GONE
         binding.tvAddressDisplay.visibility = View.VISIBLE
         binding.btnShieldQuick.visibility = View.VISIBLE
         binding.suggestionsPanel.visibility = View.GONE
+        binding.editBackdropScrim.visibility = View.GONE
         hideKeyboard()
+
+        if (!ThemeTokens.isReducedMotion(this)) {
+            binding.pageViewport.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(240L).setInterpolator(ThemeTokens.STANDARD_EASE).start()
+        } else {
+            binding.pageViewport.scaleX = 1f
+            binding.pageViewport.scaleY = 1f
+            binding.pageViewport.alpha = 1f
+        }
 
         val showViews = listOf(binding.btnBackGlass, binding.btnForwardGlass, binding.btnTabsGlass)
         val dur = if (ThemeTokens.isReducedMotion(this)) 0L else 240L
@@ -660,6 +698,7 @@ class MainActivity : AppCompatActivity() {
         tabs.forEachIndexed { index, tab ->
             val card = GlassSurfaceView(this).apply {
                 cornerRadiusDp = 26f
+                frostedDarkBase = true
                 isFocusRingActive = (index == activeTabIndex)
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0

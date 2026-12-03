@@ -53,6 +53,12 @@ open class GlassSurfaceView @JvmOverloads constructor(
             invalidate()
         }
 
+    var frostedDarkBase: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     var pressable: Boolean = true
 
     private val density = resources.displayMetrics.density
@@ -60,6 +66,9 @@ open class GlassSurfaceView @JvmOverloads constructor(
     private val clipPath = Path()
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val darkBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(224, 18, 21, 29) // Frosted dark Safari-style base
+    }
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -139,6 +148,11 @@ open class GlassSurfaceView @JvmOverloads constructor(
 
         val save = canvas.save()
         canvas.clipPath(clipPath)
+
+        // 0. Optional frosted dark base (prevents background text bleed-through in bars/panels)
+        if (frostedDarkBase) {
+            canvas.drawRoundRect(rect, radius, radius, darkBasePaint)
+        }
 
         // 1. Diagonal translucent glass fill (18% -> 8% white)
         fillPaint.shader = LinearGradient(

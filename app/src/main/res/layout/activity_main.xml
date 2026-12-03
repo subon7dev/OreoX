@@ -203,6 +203,24 @@
         </ScrollView>
     </FrameLayout>
 
+    <!-- 2.5 Safari-style Dark Backdrop Scrim during Address Editing -->
+    <View
+        android:id="@+id/editBackdropScrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#E606080D"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
+
+    <!-- 2.8 Subtle Safari Bottom Gradient Scrim -->
+    <View
+        android:id="@+id/bottomBarGradientScrim"
+        android:layout_width="match_parent"
+        android:layout_height="112dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_safari_bottom_scrim" />
+
     <!-- 3. Suggestions Panel (above floating bar during address editing) -->
     <com.oreox.browser.GlassSurfaceView
         android:id="@+id/suggestionsPanel"
@@ -326,6 +344,15 @@
                         android:contentDescription="Privacy &amp; AdBlock"
                         android:src="@drawable/ic_sf_shield"
                         app:tint="@color/oreo_green" />
+
+                    <ImageView
+                        android:id="@+id/btnClearAddress"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="Clear or Cancel"
+                        android:src="@drawable/ic_sf_close"
+                        android:visibility="gone"
+                        app:tint="@color/oreo_text_muted" />
                 </LinearLayout>
 
                 <!-- Silver Progress Line along bottom of Address Pill -->
