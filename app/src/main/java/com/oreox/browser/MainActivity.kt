@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
                 0,
                 sys.top,
                 0,
-                navBottom
+                navBottom + (66 * density).toInt()
             )
             binding.floatingBottomBar.updateLayoutParams<MarginLayoutParams> {
                 bottomMargin = navBottom + (12 * density).toInt()
@@ -512,10 +512,13 @@ class MainActivity : AppCompatActivity() {
         val canBack = tab != null && (tab.webView.canGoBack() || tab.currentUrl.isNotBlank())
         val canForward = tab != null && tab.webView.canGoForward()
 
-        binding.btnBackGlass.alpha = if (canBack) 1f else 0.4f
+        binding.btnBackGlass.alpha = 1f
         binding.btnBackGlass.isEnabled = canBack
-        binding.btnForwardGlass.alpha = if (canForward) 1f else 0.4f
+        binding.ivBack.alpha = if (canBack) 1f else 0.35f
+
+        binding.btnForwardGlass.alpha = 1f
         binding.btnForwardGlass.isEnabled = canForward
+        binding.ivForward.alpha = if (canForward) 1f else 0.35f
     }
 
     private fun updatePillProgress(progress: Int) {
