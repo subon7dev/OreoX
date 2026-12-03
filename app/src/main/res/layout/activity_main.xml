@@ -6,18 +6,16 @@
     android:layout_height="match_parent"
     android:background="@color/oreo_bg">
 
-    <!-- 1. Pure black + 3 drifting blurred blobs -->
+    <!-- Safari-style wallpaper glow -->
     <com.oreox.browser.DriftingBlobsView
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- 2. Main Page Content (Start Page + Real WebView) -->
     <FrameLayout
         android:id="@+id/pageViewport"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <!-- Real WebView Container -->
         <FrameLayout
             android:id="@+id/webViewContainer"
             android:layout_width="match_parent"
@@ -25,15 +23,15 @@
             android:paddingBottom="78dp"
             android:visibility="gone" />
 
-        <!-- Liquid Glass Start Page -->
+        <!-- iOS Safari Start Page -->
         <ScrollView
             android:id="@+id/startPageScroll"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:paddingHorizontal="20dp"
-            android:paddingTop="32dp"
-            android:paddingBottom="96dp"
+            android:paddingTop="24dp"
+            android:paddingBottom="104dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -41,29 +39,50 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:letterSpacing="0.06"
-                    android:text="Start Page"
-                    android:textColor="@color/oreo_text_muted"
-                    android:textSize="13sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Start Page"
+                        android:textAppearance="@style/TextAppearance.OreoX.LargeTitle" />
+
+                    <FrameLayout
+                        android:id="@+id/btnStartSettings"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="@drawable/bg_ios_circle_button"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackgroundBorderless">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="Settings"
+                            android:src="@drawable/ic_safari_gear"
+                            app:tint="@color/oreo_text" />
+                    </FrameLayout>
+                </LinearLayout>
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="26dp"
                     android:text="Favorites"
-                    android:textColor="@color/oreo_text"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
+                    android:textAppearance="@style/TextAppearance.OreoX.SectionTitle" />
 
-                <!-- 4-Column Grid of 8 Favorite Tiles -->
                 <GridLayout
                     android:id="@+id/favoritesGrid"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="14dp"
                     android:columnCount="4"
                     android:useDefaultMargins="false" />
 
@@ -71,105 +90,95 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="28dp"
-                    android:text="Suggested"
-                    android:textColor="@color/oreo_text"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                    android:text="Privacy &amp; Protection"
+                    android:textAppearance="@style/TextAppearance.OreoX.SectionTitle" />
 
-                <!-- Suggested Card 1: Privacy & Protection -->
-                <com.oreox.browser.GlassSurfaceView
-                    android:id="@+id/cardPrivacyReport"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp">
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_ios_group"
+                    android:clipToOutline="true"
+                    android:orientation="vertical">
 
                     <LinearLayout
+                        android:id="@+id/cardPrivacyReport"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="60dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="14dp">
+                        android:paddingHorizontal="14dp">
 
-                        <com.oreox.browser.GlassSurfaceView
-                            android:id="@+id/chipPrivacyIcon"
-                            android:layout_width="40dp"
-                            android:layout_height="40dp">
-
-                            <ImageView
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="Privacy Report"
-                                android:src="@drawable/ic_sf_shield"
-                                app:tint="@color/oreo_green" />
-                        </com.oreox.browser.GlassSurfaceView>
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="Privacy Report"
+                            android:src="@drawable/ic_sf_shield"
+                            app:tint="@color/oreo_green" />
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="14dp"
+                            android:layout_marginStart="13dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Privacy &amp; Protection"
-                                android:textColor="@color/oreo_text"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:text="Privacy Report"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
 
                             <TextView
                                 android:id="@+id/tvStartPrivacySummary"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="0 ads &amp; popups blocked"
-                                android:textColor="@color/oreo_text_muted"
-                                android:textSize="12sp" />
+                                android:layout_marginTop="1dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="0 ads &amp; trackers blocked"
+                                android:textAppearance="@style/TextAppearance.OreoX.Caption" />
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:src="@drawable/ic_sf_forward"
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:src="@drawable/ic_safari_chevron_right"
                             app:tint="@color/oreo_text_muted" />
                     </LinearLayout>
-                </com.oreox.browser.GlassSurfaceView>
 
-                <!-- Suggested Card 2: VPN & DNS Shield -->
-                <com.oreox.browser.GlassSurfaceView
-                    android:id="@+id/cardVpnShield"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp">
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="49dp"
+                        android:background="@color/ios_separator" />
 
                     <LinearLayout
+                        android:id="@+id/cardVpnShield"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="60dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="14dp">
+                        android:paddingHorizontal="14dp">
 
-                        <com.oreox.browser.GlassSurfaceView
-                            android:id="@+id/chipVpnIcon"
-                            android:layout_width="40dp"
-                            android:layout_height="40dp">
-
-                            <ImageView
-                                android:id="@+id/ivStartVpnIcon"
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="VPN Shield"
-                                android:src="@drawable/ic_vpn"
-                                app:tint="@color/oreo_text" />
-                        </com.oreox.browser.GlassSurfaceView>
+                        <ImageView
+                            android:id="@+id/ivStartVpnIcon"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="VPN &amp; DNS Shield"
+                            android:src="@drawable/ic_vpn"
+                            app:tint="@color/oreo_text" />
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="14dp"
+                            android:layout_marginStart="13dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -177,58 +186,56 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="VPN &amp; DNS Shield"
-                                android:textColor="@color/oreo_text"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
 
                             <TextView
                                 android:id="@+id/tvStartVpnSummary"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="Tap to connect DNS Shield or VPNGate"
-                                android:textColor="@color/oreo_text_muted"
-                                android:textSize="12sp" />
+                                android:layout_marginTop="1dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Not connected"
+                                android:textAppearance="@style/TextAppearance.OreoX.Caption" />
                         </LinearLayout>
 
                         <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:src="@drawable/ic_sf_forward"
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:src="@drawable/ic_safari_chevron_right"
                             app:tint="@color/oreo_text_muted" />
                     </LinearLayout>
-                </com.oreox.browser.GlassSurfaceView>
+                </LinearLayout>
 
             </LinearLayout>
         </ScrollView>
     </FrameLayout>
 
-    <!-- 2.5 Safari-style Dark Backdrop Scrim during Address Editing -->
+    <!-- Dimmed backdrop while editing the address -->
     <View
         android:id="@+id/editBackdropScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#E606080D"
+        android:background="#B3000000"
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone" />
 
-    <!-- 2.8 Subtle Safari Bottom Gradient Scrim -->
     <View
         android:id="@+id/bottomBarGradientScrim"
         android:layout_width="match_parent"
-        android:layout_height="112dp"
+        android:layout_height="120dp"
         android:layout_gravity="bottom"
         android:background="@drawable/bg_safari_bottom_scrim" />
 
-    <!-- 3. Suggestions Panel (above floating bar during address editing) -->
+    <!-- Safari suggestions above the floating bar -->
     <com.oreox.browser.GlassSurfaceView
         android:id="@+id/suggestionsPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:layout_marginHorizontal="12dp"
-        android:layout_marginBottom="72dp"
+        android:layout_marginHorizontal="8dp"
+        android:layout_marginBottom="76dp"
         android:visibility="gone">
 
         <LinearLayout
@@ -236,177 +243,221 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="10dp" />
+            android:padding="6dp" />
     </com.oreox.browser.GlassSurfaceView>
 
-    <!-- 4. Floating Liquid Glass Bottom Bar (12dp from edges) -->
-    <LinearLayout
+    <!-- iOS Safari floating bottom bar -->
+    <com.oreox.browser.GlassSurfaceView
         android:id="@+id/floatingBottomBar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="56dp"
         android:layout_gravity="bottom"
-        android:layout_marginHorizontal="12dp"
-        android:layout_marginBottom="14dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_marginHorizontal="8dp"
+        android:layout_marginBottom="8dp">
 
-        <com.oreox.browser.GlassSurfaceView
-            android:id="@+id/btnBackGlass"
-            android:layout_width="42dp"
-            android:layout_height="46dp"
-            android:layout_marginEnd="5dp">
-
-            <ImageView
-                android:id="@+id/ivBack"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:layout_gravity="center"
-                android:contentDescription="Back"
-                android:src="@drawable/ic_sf_back" />
-        </com.oreox.browser.GlassSurfaceView>
-
-        <com.oreox.browser.GlassSurfaceView
-            android:id="@+id/btnForwardGlass"
-            android:layout_width="42dp"
-            android:layout_height="46dp"
-            android:layout_marginEnd="5dp">
-
-            <ImageView
-                android:id="@+id/ivForward"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:layout_gravity="center"
-                android:contentDescription="Forward"
-                android:src="@drawable/ic_sf_forward" />
-        </com.oreox.browser.GlassSurfaceView>
-
-        <!-- Address Pill -->
-        <com.oreox.browser.GlassSurfaceView
-            android:id="@+id/addressPillGlass"
-            android:layout_width="0dp"
-            android:layout_height="46dp"
-            android:layout_weight="1">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="2dp">
 
             <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:id="@+id/btnBack"
+                android:layout_width="42dp"
+                android:layout_height="56dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:id="@+id/ivBack"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Back"
+                    android:src="@drawable/ic_sf_back"
+                    app:tint="@color/oreo_text" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btnForward"
+                android:layout_width="42dp"
+                android:layout_height="56dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:id="@+id/ivForward"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Forward"
+                    android:src="@drawable/ic_sf_forward"
+                    app:tint="@color/oreo_text" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/addressPillGlass"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_ios_address"
+                android:clickable="true"
+                android:clipToOutline="true"
+                android:focusable="true">
 
                 <LinearLayout
+                    android:id="@+id/addressDisplayRow"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="12dp">
+                    android:paddingHorizontal="10dp">
+
+                    <TextView
+                        android:id="@+id/tvAa"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingEnd="8dp"
+                        android:text="aA"
+                        android:textColor="@color/oreo_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
 
                     <ImageView
                         android:id="@+id/ivPillIcon"
-                        android:layout_width="15dp"
-                        android:layout_height="15dp"
+                        android:layout_width="12dp"
+                        android:layout_height="12dp"
                         android:contentDescription="Security"
-                        android:src="@drawable/ic_sf_compass" />
+                        android:src="@drawable/ic_sf_lock"
+                        app:tint="@color/oreo_text_muted" />
 
                     <TextView
                         android:id="@+id/tvAddressDisplay"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="6dp"
+                        android:layout_marginHorizontal="5dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:gravity="center"
                         android:maxLines="1"
-                        android:text="Search or URL"
+                        android:text="Search or enter website"
                         android:textColor="@color/oreo_text"
-                        android:textSize="13sp" />
-
-                    <EditText
-                        android:id="@+id/etAddressEdit"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginHorizontal="8dp"
-                        android:layout_weight="1"
-                        android:background="@null"
-                        android:gravity="center_vertical|start"
-                        android:hint="Search Google or enter URL"
-                        android:imeOptions="actionGo"
-                        android:inputType="textUri"
-                        android:maxLines="1"
-                        android:selectAllOnFocus="true"
-                        android:singleLine="true"
-                        android:textColor="@color/oreo_text"
-                        android:textColorHint="@color/oreo_text_muted"
-                        android:textSize="14sp"
-                        android:visibility="gone" />
+                        android:textSize="14sp" />
 
                     <ImageView
-                        android:id="@+id/btnShieldQuick"
-                        android:layout_width="17dp"
-                        android:layout_height="17dp"
-                        android:contentDescription="Privacy &amp; AdBlock"
-                        android:src="@drawable/ic_sf_shield"
-                        app:tint="@color/oreo_green" />
-
-                    <ImageView
-                        android:id="@+id/btnClearAddress"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:contentDescription="Clear or Cancel"
-                        android:src="@drawable/ic_sf_close"
-                        android:visibility="gone"
-                        app:tint="@color/oreo_text_muted" />
+                        android:id="@+id/btnReload"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:clickable="true"
+                        android:contentDescription="Reload"
+                        android:focusable="true"
+                        android:src="@drawable/ic_safari_reload"
+                        app:tint="@color/oreo_text_secondary" />
                 </LinearLayout>
 
-                <!-- Silver Progress Line along bottom of Address Pill -->
+                <EditText
+                    android:id="@+id/etAddressEdit"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@null"
+                    android:gravity="center_vertical|start"
+                    android:hint="Search or enter website"
+                    android:imeOptions="actionGo"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:paddingEnd="38dp"
+                    android:selectAllOnFocus="true"
+                    android:singleLine="true"
+                    android:textColor="@color/oreo_text"
+                    android:textColorHint="@color/oreo_text_muted"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/btnClearAddress"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="Clear"
+                    android:src="@drawable/ic_sf_close"
+                    android:visibility="gone"
+                    app:tint="@color/oreo_text_muted" />
+
                 <View
                     android:id="@+id/pillProgressLine"
                     android:layout_width="match_parent"
                     android:layout_height="2dp"
                     android:layout_gravity="bottom"
-                    android:background="#C7CCD9"
+                    android:background="@color/ios_blue"
                     android:pivotX="0"
                     android:scaleX="0"
                     android:visibility="gone" />
             </FrameLayout>
-        </com.oreox.browser.GlassSurfaceView>
 
-        <com.oreox.browser.GlassSurfaceView
-            android:id="@+id/btnTabsGlass"
-            android:layout_width="42dp"
-            android:layout_height="46dp"
-            android:layout_marginStart="5dp">
+            <TextView
+                android:id="@+id/btnCancelAddress"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="Cancel"
+                android:textColor="@color/ios_blue"
+                android:textSize="16sp"
+                android:visibility="gone" />
 
             <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:id="@+id/btnShare"
+                android:layout_width="42dp"
+                android:layout_height="56dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:layout_width="21dp"
+                    android:layout_height="21dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Share"
+                    android:src="@drawable/ic_safari_share"
+                    app:tint="@color/oreo_text" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btnTabs"
+                android:layout_width="42dp"
+                android:layout_height="56dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless">
 
                 <ImageView
                     android:layout_width="21dp"
                     android:layout_height="21dp"
                     android:layout_gravity="center"
                     android:contentDescription="Tabs"
-                    android:src="@drawable/ic_sf_tabs" />
-
-                <TextView
-                    android:id="@+id/tvTabCount"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:paddingTop="3dp"
-                    android:paddingStart="3dp"
-                    android:text="1"
-                    android:textColor="@color/oreo_text"
-                    android:textSize="7.5sp"
-                    android:textStyle="bold" />
+                    android:src="@drawable/ic_sf_tabs"
+                    app:tint="@color/oreo_text" />
             </FrameLayout>
-        </com.oreox.browser.GlassSurfaceView>
+        </LinearLayout>
+    </com.oreox.browser.GlassSurfaceView>
 
-    </LinearLayout>
-
-    <!-- 5. Tab Switcher Overlay (2-column grid of glass tab cards) -->
+    <!-- Safari tab overview -->
     <FrameLayout
         android:id="@+id/tabSwitcherOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#B3000000"
+        android:background="#E6000000"
         android:visibility="gone">
 
         <ScrollView
@@ -414,8 +465,8 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:paddingHorizontal="14dp"
-            android:paddingTop="32dp"
-            android:paddingBottom="96dp">
+            android:paddingTop="26dp"
+            android:paddingBottom="110dp">
 
             <GridLayout
                 android:id="@+id/tabsGrid"
@@ -424,49 +475,608 @@
                 android:columnCount="2" />
         </ScrollView>
 
-        <!-- Bottom Bar: + New Tab & Done -->
-        <LinearLayout
+        <com.oreox.browser.GlassSurfaceView
+            android:id="@+id/tabSwitcherBar"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="56dp"
             android:layout_gravity="bottom"
-            android:layout_marginHorizontal="16dp"
-            android:layout_marginBottom="16dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginHorizontal="8dp"
+            android:layout_marginBottom="8dp">
 
-            <com.oreox.browser.GlassSurfaceView
-                android:id="@+id/btnNewTabGlass"
-                android:layout_width="50dp"
-                android:layout_height="50dp">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp">
 
-                <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="New Tab"
-                    android:src="@drawable/ic_sf_plus" />
-            </com.oreox.browser.GlassSurfaceView>
+                <FrameLayout
+                    android:id="@+id/btnNewTab"
+                    android:layout_width="52dp"
+                    android:layout_height="56dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackgroundBorderless">
 
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <com.oreox.browser.GlassSurfaceView
-                android:id="@+id/btnDoneTabsGlass"
-                android:layout_width="wrap_content"
-                android:layout_height="50dp">
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="New Tab"
+                        android:src="@drawable/ic_sf_plus"
+                        app:tint="@color/oreo_text" />
+                </FrameLayout>
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:id="@+id/tvTabsCount"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:paddingHorizontal="24dp"
-                    android:text="Done"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="1 Tab"
                     android:textColor="@color/oreo_text"
                     android:textSize="15sp"
                     android:textStyle="bold" />
-            </com.oreox.browser.GlassSurfaceView>
+
+                <TextView
+                    android:id="@+id/btnDoneTabs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="18dp"
+                    android:text="Done"
+                    android:textColor="@color/ios_blue"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </com.oreox.browser.GlassSurfaceView>
+    </FrameLayout>
+
+    <!-- Full-screen iOS Settings page -->
+    <FrameLayout
+        android:id="@+id/settingsOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/oreo_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/settingsNavBar"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp">
+
+                <TextView
+                    android:id="@+id/btnSettingsDone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="12dp"
+                    android:text="Done"
+                    android:textColor="@color/ios_blue"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="Settings"
+                    android:textColor="@color/oreo_text"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="64dp"
+                    android:layout_height="1dp" />
+            </LinearLayout>
+
+            <ScrollView
+                android:id="@+id/settingsScroll"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="40dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="16dp"
+                        android:layout_marginBottom="7dp"
+                        android:text="Search"
+                        android:textAppearance="@style/TextAppearance.OreoX.SectionHeader" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_ios_group"
+                        android:clipToOutline="true"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/rowSearchEngine"
+                            android:layout_width="match_parent"
+                            android:layout_height="52dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_sf_search"
+                                app:tint="@color/ios_blue" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:text="Search Engine"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <TextView
+                                android:id="@+id/tvSearchEngineValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Google"
+                                android:textColor="@color/oreo_text_muted"
+                                android:textSize="17sp" />
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_marginStart="7dp"
+                                android:src="@drawable/ic_safari_chevron_right"
+                                app:tint="@color/oreo_text_muted" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="24dp"
+                        android:layout_marginBottom="7dp"
+                        android:text="Privacy &amp; Security"
+                        android:textAppearance="@style/TextAppearance.OreoX.SectionHeader" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_ios_group"
+                        android:clipToOutline="true"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="56dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_sf_shield"
+                                app:tint="@color/oreo_green" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:text="Ad Blocker"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switchAdBlocker"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="47dp"
+                            android:background="@color/ios_separator" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="56dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_sf_globe"
+                                app:tint="@color/ios_blue" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:text="Pop-up Blocker"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switchPopupBlocker"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="47dp"
+                            android:background="@color/ios_separator" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="56dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_safari_paintbrush"
+                                app:tint="@color/oreo_orange" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:text="Cosmetic Filtering"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switchCosmeticFilter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPrivacySectionHeader"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="24dp"
+                        android:layout_marginBottom="7dp"
+                        android:text="Privacy Report"
+                        android:textAppearance="@style/TextAppearance.OreoX.SectionHeader" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_ios_group"
+                        android:clipToOutline="true"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Ads Blocked"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <TextView
+                                android:id="@+id/tvStatAds"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="@color/oreo_text_muted"
+                                android:textSize="17sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="16dp"
+                            android:background="@color/ios_separator" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Trackers Blocked"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <TextView
+                                android:id="@+id/tvStatTrackers"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="@color/oreo_text_muted"
+                                android:textSize="17sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="16dp"
+                            android:background="@color/ios_separator" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Pop-ups Blocked"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <TextView
+                                android:id="@+id/tvStatPopups"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="@color/oreo_text_muted"
+                                android:textSize="17sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_ios_group"
+                        android:clipToOutline="true"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/btnResetStats"
+                            android:layout_width="match_parent"
+                            android:layout_height="50dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            android:gravity="center"
+                            android:text="Reset Statistics"
+                            android:textColor="@color/oreo_red"
+                            android:textSize="17sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="24dp"
+                        android:layout_marginBottom="7dp"
+                        android:text="Protection"
+                        android:textAppearance="@style/TextAppearance.OreoX.SectionHeader" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_ios_group"
+                        android:clipToOutline="true"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/rowVpnShield"
+                            android:layout_width="match_parent"
+                            android:layout_height="60dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:id="@+id/ivSettingsVpnIcon"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_vpn"
+                                app:tint="@color/oreo_text" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="VPN &amp; DNS Shield"
+                                    android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                                <TextView
+                                    android:id="@+id/tvSettingsVpnStatus"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="1dp"
+                                    android:text="Not connected"
+                                    android:textAppearance="@style/TextAppearance.OreoX.Caption" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:src="@drawable/ic_safari_chevron_right"
+                                app:tint="@color/oreo_text_muted" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="47dp"
+                            android:background="@color/ios_separator" />
+
+                        <LinearLayout
+                            android:id="@+id/rowVpnServers"
+                            android:layout_width="match_parent"
+                            android:layout_height="52dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_sf_globe"
+                                app:tint="@color/ios_blue" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:text="Free VPN Servers"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:src="@drawable/ic_safari_chevron_right"
+                                app:tint="@color/oreo_text_muted" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="24dp"
+                        android:layout_marginBottom="7dp"
+                        android:text="About"
+                        android:textAppearance="@style/TextAppearance.OreoX.SectionHeader" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_ios_group"
+                        android:clipToOutline="true"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="52dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_safari_info"
+                                app:tint="@color/oreo_text_muted" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:text="Version"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <TextView
+                                android:id="@+id/tvVersion"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="1.2.0"
+                                android:textColor="@color/oreo_text_muted"
+                                android:textSize="17sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="47dp"
+                            android:background="@color/ios_separator" />
+
+                        <LinearLayout
+                            android:id="@+id/rowLicenses"
+                            android:layout_width="match_parent"
+                            android:layout_height="52dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_safari_book"
+                                app:tint="@color/oreo_text_muted" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="13dp"
+                                android:layout_weight="1"
+                                android:text="Acknowledgements"
+                                android:textAppearance="@style/TextAppearance.OreoX.Body" />
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:src="@drawable/ic_safari_chevron_right"
+                                app:tint="@color/oreo_text_muted" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                </LinearLayout>
+            </ScrollView>
         </LinearLayout>
     </FrameLayout>
 

@@ -1,18 +1,23 @@
 package com.oreox.browser
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.util.Base64
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
@@ -26,6 +31,11 @@ class VpnBottomSheet(
     private lateinit var switchShield: MaterialSwitch
     private lateinit var loading: ProgressBar
     private lateinit var adapter: ServerAdapter
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setStyle(STYLE_NORMAL, R.style.Theme_OreoX_BottomSheet)
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -41,7 +51,13 @@ class VpnBottomSheet(
         switchShield = view.findViewById(R.id.switchVpnShield)
         loading = view.findViewById(R.id.vpnLoading)
         val rv = view.findViewById<RecyclerView>(R.id.rvVpnServers)
-        val btnRefresh = view.findViewById<Button>(R.id.btnRefreshServers)
+        val btnRefresh = view.findViewById<TextView>(R.id.btnRefreshServers)
+
+        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+            val nav = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            v.setPadding(0, 0, 0, nav)
+            insets
+        }
 
         updateStatusUi(OreoXVpnService.isRunning)
 
@@ -58,6 +74,16 @@ class VpnBottomSheet(
 
         btnRefresh.setOnClickListener { loadServers() }
         loadServers()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val sheet = dialog as? BottomSheetDialog ?: return
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        sheet.behavior.skipCollapsed = true
+        sheet.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            ?.setBackgroundColor(Color.TRANSPARENT)
     }
 
     private fun updateStatusUi(active: Boolean) {
@@ -141,7 +167,7 @@ class VpnBottomSheet(
         class VH(view: View) : RecyclerView.ViewHolder(view) {
             val tvCountry: TextView = view.findViewById(R.id.tvServerCountry)
             val tvMeta: TextView = view.findViewById(R.id.tvServerMeta)
-            val btnUse: Button = view.findViewById(R.id.btnUseServer)
+            val btnUse: TextView = view.findViewById(R.id.btnUseServer)
         }
     }
 }

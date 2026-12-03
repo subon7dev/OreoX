@@ -37,9 +37,9 @@ class DriftingBlobsView @JvmOverloads constructor(
     )
 
     private val blobs = listOf(
-        Blob(ThemeTokens.BLOB_SLATE_1, 0.25f, 0.22f, 0.55f, 0.12f, 0.08f, 1.0f),
-        Blob(ThemeTokens.BLOB_SLATE_2, 0.78f, 0.45f, 0.62f, 0.10f, 0.11f, -0.8f),
-        Blob(ThemeTokens.BLOB_SILVER, 0.42f, 0.80f, 0.50f, 0.14f, 0.09f, 0.65f)
+        Blob(ThemeTokens.BLOB_BLUE, 0.25f, 0.22f, 0.55f, 0.12f, 0.08f, 1.0f),
+        Blob(ThemeTokens.BLOB_VIOLET, 0.78f, 0.45f, 0.62f, 0.10f, 0.11f, -0.8f),
+        Blob(ThemeTokens.BLOB_CYAN, 0.42f, 0.80f, 0.50f, 0.14f, 0.09f, 0.65f)
     )
 
     override fun onAttachedToWindow() {
@@ -77,7 +77,7 @@ class DriftingBlobsView @JvmOverloads constructor(
             val r = minDim * b.radiusFactor
 
             val centerColor = Color.argb(
-                115,
+                90,
                 Color.red(b.color),
                 Color.green(b.color),
                 Color.blue(b.color)

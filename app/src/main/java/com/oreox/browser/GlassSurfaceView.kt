@@ -67,7 +67,7 @@ open class GlassSurfaceView @JvmOverloads constructor(
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val darkBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(245, 20, 22, 30) // High-opacity frosted dark base prevents bleed-through
+        color = Color.argb(242, 28, 28, 30) // iOS dark translucent material
     }
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -86,7 +86,7 @@ open class GlassSurfaceView @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
-        elevation = 8f * density
+        elevation = 6f * density
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -143,12 +143,12 @@ open class GlassSurfaceView @JvmOverloads constructor(
             canvas.drawRoundRect(rect, radius, radius, darkBasePaint)
         }
 
-        // 1. Diagonal translucent glass fill (18% -> 8% white)
+        // 1. Diagonal translucent glass fill (10% -> 4% white)
         fillPaint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(
-                Color.argb(52, 255, 255, 255),
-                Color.argb(22, 255, 255, 255)
+                Color.argb(30, 255, 255, 255),
+                Color.argb(10, 255, 255, 255)
             ),
             null,
             Shader.TileMode.CLAMP
@@ -157,7 +157,7 @@ open class GlassSurfaceView @JvmOverloads constructor(
 
         // 2. Specular radial highlight following finger
         if (isPointerInside && pointerX >= 0f && pointerY >= 0f) {
-            val specRadius = 130f * density
+            val specRadius = 110f * density
             specularPaint.shader = RadialGradient(
                 pointerX,
                 pointerY,

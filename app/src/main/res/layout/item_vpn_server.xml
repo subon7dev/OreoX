@@ -3,10 +3,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
-    android:background="@color/oreo_surface_alt"
+    android:background="@drawable/bg_ios_group_alt"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="12dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -20,7 +21,7 @@
             android:layout_height="wrap_content"
             android:text="Japan (JP)"
             android:textColor="@color/oreo_text"
-            android:textSize="14sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
@@ -33,12 +34,17 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-    <Button
+    <TextView
         android:id="@+id/btnUseServer"
-        style="@style/Widget.Material3.Button.TonalButton"
         android:layout_width="wrap_content"
-        android:layout_height="36dp"
-        android:text=".OVPN"
-        android:textSize="12sp" />
+        android:layout_height="wrap_content"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="6dp"
+        android:text=".ovpn"
+        android:textColor="@color/ios_blue"
+        android:textSize="15sp"
+        android:textStyle="bold" />
 
 </LinearLayout>
