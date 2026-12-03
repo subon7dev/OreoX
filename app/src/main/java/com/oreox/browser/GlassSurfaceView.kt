@@ -71,6 +71,11 @@ open class GlassSurfaceView @JvmOverloads constructor(
         strokeWidth = 1.5f * density
         color = ThemeTokens.GLASS_BORDER_TOP
     }
+    private val bottomEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = ThemeTokens.GLASS_BORDER_BOTTOM
+    }
     private val focusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * density
@@ -135,12 +140,12 @@ open class GlassSurfaceView @JvmOverloads constructor(
         val save = canvas.save()
         canvas.clipPath(clipPath)
 
-        // 1. Diagonal translucent glass fill (10-18% white)
+        // 1. Diagonal translucent glass fill (18% -> 8% white)
         fillPaint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(
-                Color.argb(46, 255, 255, 255),
-                Color.argb(26, 255, 255, 255)
+                Color.argb(52, 255, 255, 255),
+                Color.argb(22, 255, 255, 255)
             ),
             null,
             Shader.TileMode.CLAMP
@@ -154,14 +159,14 @@ open class GlassSurfaceView @JvmOverloads constructor(
                 pointerX,
                 pointerY,
                 specRadius,
-                intArrayOf(Color.argb(64, 255, 255, 255), Color.TRANSPARENT),
+                intArrayOf(Color.argb(72, 255, 255, 255), Color.TRANSPARENT),
                 floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawCircle(pointerX, pointerY, specRadius, specularPaint)
         }
 
-        // 3. Top bright inner edge (~60% white)
+        // 3. Top bright inner edge (~60% white) + faint bottom inner edge
         val insetTop = 0.75f * density
         canvas.drawLine(
             radius * 0.45f,
@@ -169,6 +174,14 @@ open class GlassSurfaceView @JvmOverloads constructor(
             w - radius * 0.45f,
             insetTop,
             topEdgePaint
+        )
+        val insetBottom = h - 0.75f * density
+        canvas.drawLine(
+            radius * 0.45f,
+            insetBottom,
+            w - radius * 0.45f,
+            insetBottom,
+            bottomEdgePaint
         )
 
         canvas.restoreToCount(save)

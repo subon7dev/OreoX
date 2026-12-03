@@ -29,6 +29,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
+import android.view.ViewGroup.MarginLayoutParams
 import com.oreox.browser.databinding.ActivityMainBinding
 import java.net.URLEncoder
 import java.util.UUID
@@ -78,10 +83,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         BlockingPreferences.init(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        applyEdgeToEdgeInsets()
         configureGlassSurfaces()
         populateFavoritesGrid()
         setupControls()
@@ -90,6 +97,35 @@ class MainActivity : AppCompatActivity() {
         val initialUrl = intent?.dataString ?: ""
         createNewTab(initialUrl)
         updateStatusSummaries()
+    }
+
+    private fun applyEdgeToEdgeInsets() {
+        val density = resources.displayMetrics.density
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootContainer) { _, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            val navBottom = sys.bottom
+
+            binding.startPageScroll.setPadding(
+                (20 * density).toInt(),
+                sys.top + (20 * density).toInt(),
+                (20 * density).toInt(),
+                navBottom + (92 * density).toInt()
+            )
+            binding.webViewContainer.setPadding(
+                0,
+                sys.top,
+                0,
+                navBottom + (74 * density).toInt()
+            )
+            binding.floatingBottomBar.updateLayoutParams<MarginLayoutParams> {
+                bottomMargin = navBottom + (12 * density).toInt()
+            }
+            binding.suggestionsPanel.updateLayoutParams<MarginLayoutParams> {
+                bottomMargin = navBottom + (68 * density).toInt()
+            }
+            binding.tabSwitcherOverlay.setPadding(0, sys.top, 0, navBottom)
+            insets
+        }
     }
 
     private fun configureGlassSurfaces() {
@@ -103,6 +139,10 @@ class MainActivity : AppCompatActivity() {
         binding.cardPrivacyReport.cornerRadiusDp = 26f
         binding.cardVpnShield.cornerRadiusDp = 26f
         binding.suggestionsPanel.cornerRadiusDp = 26f
+        binding.chipPrivacyIcon.cornerRadiusDp = 12f
+        binding.chipPrivacyIcon.pressable = false
+        binding.chipVpnIcon.cornerRadiusDp = 12f
+        binding.chipVpnIcon.pressable = false
     }
 
     private fun populateFavoritesGrid() {
@@ -440,7 +480,7 @@ class MainActivity : AppCompatActivity() {
         val url = tab?.currentUrl.orEmpty()
         if (url.isBlank()) {
             Icons.apply(binding.ivPillIcon, Icons.Name.COMPASS, ThemeTokens.TEXT_SECONDARY)
-            binding.tvAddressDisplay.text = "Search Google or enter URL"
+            binding.tvAddressDisplay.text = "Search or URL"
             binding.tvAddressDisplay.setTextColor(ThemeTokens.TEXT_SECONDARY)
         } else {
             Icons.apply(binding.ivPillIcon, Icons.Name.LOCK, ThemeTokens.TEXT_PRIMARY)

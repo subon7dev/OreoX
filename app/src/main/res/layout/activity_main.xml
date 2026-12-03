@@ -88,14 +88,21 @@
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:padding="14dp">
 
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:contentDescription="Privacy Report"
-                            android:src="@drawable/ic_sf_shield"
-                            app:tint="@color/oreo_green" />
+                        <com.oreox.browser.GlassSurfaceView
+                            android:id="@+id/chipPrivacyIcon"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="Privacy Report"
+                                android:src="@drawable/ic_sf_shield"
+                                app:tint="@color/oreo_green" />
+                        </com.oreox.browser.GlassSurfaceView>
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -142,15 +149,22 @@
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="16dp">
+                        android:padding="14dp">
 
-                        <ImageView
-                            android:id="@+id/ivStartVpnIcon"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:contentDescription="VPN Shield"
-                            android:src="@drawable/ic_vpn"
-                            app:tint="@color/oreo_text" />
+                        <com.oreox.browser.GlassSurfaceView
+                            android:id="@+id/chipVpnIcon"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp">
+
+                            <ImageView
+                                android:id="@+id/ivStartVpnIcon"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="VPN Shield"
+                                android:src="@drawable/ic_vpn"
+                                app:tint="@color/oreo_text" />
+                        </com.oreox.browser.GlassSurfaceView>
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -220,14 +234,14 @@
 
         <com.oreox.browser.GlassSurfaceView
             android:id="@+id/btnBackGlass"
-            android:layout_width="44dp"
-            android:layout_height="50dp"
-            android:layout_marginEnd="6dp">
+            android:layout_width="42dp"
+            android:layout_height="46dp"
+            android:layout_marginEnd="5dp">
 
             <ImageView
                 android:id="@+id/ivBack"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:contentDescription="Back"
                 android:src="@drawable/ic_sf_back" />
@@ -235,14 +249,14 @@
 
         <com.oreox.browser.GlassSurfaceView
             android:id="@+id/btnForwardGlass"
-            android:layout_width="44dp"
-            android:layout_height="50dp"
-            android:layout_marginEnd="6dp">
+            android:layout_width="42dp"
+            android:layout_height="46dp"
+            android:layout_marginEnd="5dp">
 
             <ImageView
                 android:id="@+id/ivForward"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:contentDescription="Forward"
                 android:src="@drawable/ic_sf_forward" />
@@ -252,7 +266,7 @@
         <com.oreox.browser.GlassSurfaceView
             android:id="@+id/addressPillGlass"
             android:layout_width="0dp"
-            android:layout_height="50dp"
+            android:layout_height="46dp"
             android:layout_weight="1">
 
             <FrameLayout
@@ -268,8 +282,8 @@
 
                     <ImageView
                         android:id="@+id/ivPillIcon"
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="15dp"
+                        android:layout_height="15dp"
                         android:contentDescription="Security"
                         android:src="@drawable/ic_sf_compass" />
 
@@ -277,14 +291,14 @@
                         android:id="@+id/tvAddressDisplay"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="8dp"
+                        android:layout_marginHorizontal="6dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:gravity="center"
                         android:maxLines="1"
-                        android:text="Search Google or enter URL"
+                        android:text="Search or URL"
                         android:textColor="@color/oreo_text"
-                        android:textSize="14sp" />
+                        android:textSize="13sp" />
 
                     <EditText
                         android:id="@+id/etAddressEdit"
@@ -307,8 +321,8 @@
 
                     <ImageView
                         android:id="@+id/btnShieldQuick"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:contentDescription="Privacy &amp; AdBlock"
                         android:src="@drawable/ic_sf_shield"
                         app:tint="@color/oreo_green" />
@@ -329,17 +343,17 @@
 
         <com.oreox.browser.GlassSurfaceView
             android:id="@+id/btnTabsGlass"
-            android:layout_width="44dp"
-            android:layout_height="50dp"
-            android:layout_marginStart="6dp">
+            android:layout_width="42dp"
+            android:layout_height="46dp"
+            android:layout_marginStart="5dp">
 
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:layout_gravity="center"
                     android:contentDescription="Tabs"
                     android:src="@drawable/ic_sf_tabs" />
@@ -349,11 +363,11 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:paddingTop="3dp"
-                    android:paddingStart="3dp"
+                    android:paddingTop="4dp"
+                    android:paddingStart="4dp"
                     android:text="1"
                     android:textColor="@color/oreo_text"
-                    android:textSize="9sp"
+                    android:textSize="8sp"
                     android:textStyle="bold" />
             </FrameLayout>
         </com.oreox.browser.GlassSurfaceView>
