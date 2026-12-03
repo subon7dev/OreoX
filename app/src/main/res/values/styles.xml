@@ -33,12 +33,4 @@
         <item name="android:textColor">@color/oreo_text_muted</item>
     </style>
 
-    <style name="Widget.OreoX.SettingsRow">
-        <item name="android:minHeight">52dp</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:orientation">horizontal</item>
-        <item name="android:paddingStart">16dp</item>
-        <item name="android:paddingEnd">16dp</item>
-    </style>
-
 </resources>
