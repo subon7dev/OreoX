@@ -129,6 +129,9 @@ class MainActivity : AppCompatActivity() {
                 bottomMargin = systemBars.bottom + dp(8)
             }
             binding.tabSwitcherOverlay.setPadding(0, systemBars.top, 0, 0)
+            binding.settingsNavBar.updateLayoutParams<ViewGroup.LayoutParams> {
+                height = systemBars.top + dp(56)
+            }
             binding.settingsNavBar.setPadding(0, systemBars.top, 0, 0)
             binding.settingsScroll.setPadding(
                 0,
