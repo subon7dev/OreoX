@@ -1,6 +1,12 @@
-# OreoX
+<p align="center">
+  <img src="assets/oreox-icon.png" width="96" alt="OreoX Icon" />
+</p>
 
-A lightweight, privacy-focused Android browser designed with a dark Liquid Glass interface, fast page loading, and built-in browsing protection.
+<h1 align="center">OreoX</h1>
+
+<p align="center">
+  A lightweight, privacy-focused Android browser designed with a dark Liquid Glass interface, fast page loading, and built-in browsing protection.
+</p>
 
 ## Highlights
 

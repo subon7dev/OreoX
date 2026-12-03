@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
     private var isTabSwitcherOpen = false
 
     private val favorites = listOf(
-        FavoriteItem("Aurora", Icons.Name.AURORA, "https://www.google.com/?safe=off"),
+        FavoriteItem("Aurora", Icons.Name.AURORA, "https://www.google.com/"),
         FavoriteItem("Notes", Icons.Name.NOTES, "https://keep.google.com"),
         FavoriteItem("Maps", Icons.Name.MAPS, "https://maps.google.com"),
         FavoriteItem("Music", Icons.Name.MUSIC, "https://music.youtube.com"),
@@ -482,7 +482,7 @@ class MainActivity : AppCompatActivity() {
         return when {
             input.startsWith("http://") || input.startsWith("https://") -> input
             input.contains(".") && !input.contains(" ") -> "https://$input"
-            else -> "https://www.google.com/search?q=${URLEncoder.encode(input, "UTF-8")}&safe=off"
+            else -> "https://www.google.com/search?q=${URLEncoder.encode(input, "UTF-8")}"
         }
     }
 

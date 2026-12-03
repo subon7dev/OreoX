@@ -67,7 +67,7 @@ open class GlassSurfaceView @JvmOverloads constructor(
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val darkBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(224, 18, 21, 29) // Frosted dark Safari-style base
+        color = Color.argb(245, 20, 22, 30) // High-opacity frosted dark base prevents bleed-through
     }
     private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
